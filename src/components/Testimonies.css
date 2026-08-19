@@ -1,0 +1,46 @@
+#testimonies {
+    font-family: 'Quicksand', sans-serif;
+    text-align: center;
+    padding-top: 5rem;
+    background-color: #e0ac4f;
+}
+
+#testimonies h2 {
+    font-weight: bold;
+}
+
+
+.customer {
+    margin-bottom: 5rem;
+}
+
+.customer h5 {
+    font-weight: bold;
+}
+
+.customer img {
+    height: 6rem;
+    border-radius: 100%;
+    margin-bottom: 1%;
+    border: 1px solid #bb5d2f;
+}
+
+.test-container {
+    margin: 0 2% 0 2%;
+    height: 25vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.test-container h5 {
+    font-weight: bold;
+}
+
+.test-container h3 {
+    font-style: italic;
+}
+
+.carousel-control-prev-icon, .carousel-control-next-icon {
+    background-color: #000;
+}

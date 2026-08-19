@@ -1,0 +1,29 @@
+#location {
+    display: flex;
+    flex-direction: column;
+    font-family: 'Quicksand', sans-serif;
+    text-align: center;
+    margin: 0 2%;
+    box-sizing: border-box;
+    flex: 1;
+}
+
+#location h2 {
+    font-weight: bold;
+    padding-top: 5rem;
+}
+
+.img-location {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    overflow: hidden;
+}
+
+.img-location img {
+    width: 100%;
+    height: auto;
+    border: 0.5rem solid #e0ac4f;
+    margin-top: 1rem;
+}

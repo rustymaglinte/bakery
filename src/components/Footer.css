@@ -1,0 +1,22 @@
+.socials {
+    margin: 0 1%;
+    font-family: 'Quicksand', sans-serif;
+}
+
+.contacts {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background-color: #f3cd84;
+    font-family: 'Quicksand', sans-serif;
+    padding: 0 1%;
+}
+
+.copyright {
+    background-color: #e0ac4f;
+    font-family: 'Quicksand', sans-serif;
+}
+
+.fab, .fa {
+    color: #bb5d2f;
+}

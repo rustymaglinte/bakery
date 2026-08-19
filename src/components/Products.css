@@ -1,0 +1,57 @@
+.product-title {
+    text-align: center;
+    padding-top: 5rem;
+    font-family: 'Quicksand', sans-serif;
+    font-weight: bold;
+}
+
+.product-container {
+    text-align: center; 
+    margin-top: 1rem;
+    background-color: #EEBA56;
+}
+
+.nav-link {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: large;
+}
+
+.product-container .active-link, .rendered-products{
+    background-color: #f3cd84;
+    color: #000;
+}
+
+.rendered-products {
+    padding-bottom: 5rem;
+}
+
+#products .navbar {
+    --bs-navbar-padding-y: 0rem;
+}
+
+.rendered-products {
+    opacity: 1;
+    transition: opacity 0.8s ease-in-out; /* Add transition for opacity */
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+  
+  .transitioning {
+    opacity: 0.7; /* Set opacity to 0 during transition */
+  }
+
+  .back-button {
+    text-align: center;
+    width: auto;
+    font-family: 'Quicksand', sans-serif;
+    background-color: #e0ac4f;
+    border-color: #e0ac4f;
+    color: #000;
+    margin-top: 1rem;
+  }
+
+  .back-button:hover {
+    background-color: #a15a36;
+    border-color: #bb5d2f;
+  }
