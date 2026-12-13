@@ -141,7 +141,7 @@ TRUST_PROXY=0
 
 ## Admin area
 
-- **Sign in** at `/admin`. Sessions last 8 hours from the last activity. The public site has no link to the admin area.
+- **Sign in** at `/admin`. Sessions end after 8 hours of inactivity, and always 12 hours after signing in. Every admin request re-checks that the account still exists. The public site has no link to the admin area.
 - **Add product:** name, category, price, optional description and a photo (JPEG, PNG or WebP up to 5 MB).
 - **Edit:** change any field. Leave the photo empty to keep the current one.
 - **Remove:** hides the product from the public site. Removed products stay in the database and appear under the *Removed* filter, where they can be restored.
@@ -179,7 +179,7 @@ TRUST_PROXY=0
 
 **Abuse protection:**
 
-- An optional Turnstile bot check on the order form.
+- An optional Turnstile bot check on the order form. Tokens are only accepted if they were issued for this site's hostname (from `PUBLIC_URL`) and the order form.
 - Per-IP rate limits.
 - One open pay-at-pickup order per email or phone.
 - After a **no-show**, that customer must pay online.
@@ -247,7 +247,9 @@ client/                 React app (Vite)
   src/cart/             cart state (browser storage), drawer and quantity controls
   src/ordering/         checkout and order status pages
   src/components/       public page sections
-  src/hooks/            useProducts, useCategories, useApi
+  src/hooks/            data fetching (TanStack Query): queries.js has every API query and cache key
+  src/orders/           shared order status and payment labels
+  src/bakery.js         the bakery's name, address, email and phone (edit here)
   src/api/client.js     fetch wrapper
 server/
   src/app.js            Express app: security headers, sessions, routes, static files
@@ -272,7 +274,7 @@ Dockerfile              multi-stage build: client build + server runtime
 ## Notes
 
 - The testimonials in `client/src/components/Testimonies.jsx` are samples. Replace them with real customer reviews before launch.
-- The email and phone numbers in the footer are placeholders.
+- The email, phone and fax numbers in `client/src/bakery.js` are placeholders. The bakery's name and address also appear in `server/src/email/templates.js` for emails; keep the two in sync.
 - Before going live with ordering:
   - set up a real email provider (`SMTP_URL`) with a verified sending domain
   - switch Stripe to live keys and a production webhook endpoint (`https://<your-domain>/api/stripe/webhook`)
