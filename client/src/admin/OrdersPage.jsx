@@ -47,18 +47,22 @@ export default function OrdersPage() {
   const [params, setParams] = useSearchParams();
   const requestedDate = params.get("date");
   const { data, loading, error, reload } = useApi(
-    requestedDate ? `/admin/orders?date=${requestedDate}` : "/admin/orders",
+    requestedDate ? `/admin/orders?date=${encodeURIComponent(requestedDate)}` : "/admin/orders",
   );
   const [showAll, setShowAll] = useState(false);
   const [busyId, setBusyId] = useState(null);
   const [notice, setNotice] = useState(null);
   const [cancelling, setCancelling] = useState(null);
+  const [cancelError, setCancelError] = useState(null);
 
   useEffect(() => {
     if (error?.status === 401) expire();
   }, [error, expire]);
 
-  const date = data?.date ?? requestedDate;
+  // The date being asked for wins over the data still on screen, so quick
+  // clicks on ‹ › step from the right day.
+  const date = requestedDate ?? data?.date;
+  const switching = Boolean(data) && loading && data.date !== date;
   const setDate = (next) => setParams(next ? { date: next } : {});
 
   const visible = useMemo(
@@ -68,18 +72,19 @@ export default function OrdersPage() {
   const byWindow = useMemo(() => Map.groupBy(visible, (o) => o.pickupWindowLabel), [visible]);
   const hiddenCount = (data?.orders.length ?? 0) - visible.length;
 
-  async function act(order, path, body, success) {
+  // Returns null on success, or the error message.
+  async function act(order, path, body, success, { showError = true } = {}) {
     setBusyId(order.id);
     setNotice(null);
     try {
       await api(`/admin/orders/${order.id}/${path}`, { method: "POST", body });
       setNotice({ variant: "success", text: success });
       reload();
-      return true;
+      return null;
     } catch (err) {
       if (err.status === 401) expire();
-      else setNotice({ variant: "danger", text: `${order.number}: ${err.message}` });
-      return false;
+      else if (showError) setNotice({ variant: "danger", text: `${order.number}: ${err.message}` });
+      return err.message;
     } finally {
       setBusyId(null);
     }
@@ -88,9 +93,23 @@ export default function OrdersPage() {
   async function confirmCancel() {
     const order = cancelling;
     const refunded = order.paymentMethod === "online" && order.paymentStatus === "paid";
-    const ok = await act(order, "cancel", undefined, `${order.number} cancelled${refunded ? " and refunded" : ""}. The customer has been emailed.`);
-    if (ok) setCancelling(null);
+    setCancelError(null);
+    // Errors are shown inside the dialog, which stays open.
+    const failure = await act(
+      order,
+      "cancel",
+      undefined,
+      `${order.number} cancelled${refunded ? " and refunded" : ""}. The customer has been emailed.`,
+      { showError: false },
+    );
+    if (failure) setCancelError(failure);
+    else setCancelling(null);
   }
+
+  const closeCancel = () => {
+    setCancelling(null);
+    setCancelError(null);
+  };
 
   return (
     <>
@@ -143,6 +162,13 @@ export default function OrdersPage() {
         </Alert>
       )}
 
+      {switching && (
+        <div className="small text-muted mb-2" role="status">
+          <Spinner size="sm" className="me-2" aria-hidden="true" />
+          Loading {date}…
+        </div>
+      )}
+
       {loading && !data ? (
         <div className="py-5 text-center" role="status">
           <Spinner animation="border" />
@@ -156,7 +182,7 @@ export default function OrdersPage() {
           </Button>
         </Alert>
       ) : data ? (
-        <Row className="g-4">
+        <Row className="g-4" style={switching ? { opacity: 0.5 } : undefined} aria-busy={switching}>
           <Col lg={4} className="order-lg-2">
             <section className="admin-prep" aria-labelledby="prep-title">
               <h2 id="prep-title" className="h5">
@@ -262,11 +288,16 @@ export default function OrdersPage() {
       ) : null}
 
       {cancelling && (
-        <Modal show onHide={busyId ? undefined : () => setCancelling(null)} centered>
+        <Modal show onHide={busyId ? undefined : closeCancel} centered>
           <Modal.Header closeButton={!busyId}>
             <Modal.Title>Cancel {cancelling.number}?</Modal.Title>
           </Modal.Header>
           <Modal.Body>
+            {cancelError && (
+              <Alert variant="danger" className="mb-3">
+                {cancelError}
+              </Alert>
+            )}
             <p className="mb-0">
               {cancelling.customerName}&apos;s order will be cancelled and they&apos;ll get an email.
               {cancelling.paymentMethod === "online" && cancelling.paymentStatus === "paid" &&
@@ -276,7 +307,7 @@ export default function OrdersPage() {
             </p>
           </Modal.Body>
           <Modal.Footer>
-            <Button variant="outline-secondary" onClick={() => setCancelling(null)} disabled={Boolean(busyId)}>
+            <Button variant="outline-secondary" onClick={closeCancel} disabled={Boolean(busyId)}>
               Keep order
             </Button>
             <Button variant="danger" onClick={confirmCancel} disabled={Boolean(busyId)}>

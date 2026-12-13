@@ -21,12 +21,12 @@ export default function AuthProvider({ children }) {
     setState({ status: "ready", admin, notice: null });
   }, []);
 
+  // Only reports success once the server has ended the session; otherwise the
+  // admin stays signed in here too, rather than looking signed out while the
+  // session is still valid (e.g. on a shared computer).
   const logout = useCallback(async () => {
-    try {
-      await api("/auth/logout", { method: "POST" });
-    } finally {
-      setState({ status: "ready", admin: null, notice: "You have been signed out." });
-    }
+    await api("/auth/logout", { method: "POST" });
+    setState({ status: "ready", admin: null, notice: "You have been signed out." });
   }, []);
 
   // Called when the API answers 401 mid-session (expired or revoked).

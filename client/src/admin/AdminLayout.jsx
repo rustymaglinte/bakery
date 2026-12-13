@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, NavLink, Outlet } from "react-router";
+import Alert from "react-bootstrap/Alert";
 import Button from "react-bootstrap/Button";
 import Container from "react-bootstrap/Container";
 import Navbar from "react-bootstrap/Navbar";
@@ -8,10 +9,17 @@ import { useAuth } from "./auth/authContext";
 export default function AdminLayout() {
   const { admin, logout } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState(null);
 
   async function handleLogout() {
     setSigningOut(true);
-    await logout().catch(() => {});
+    setSignOutError(null);
+    try {
+      await logout();
+    } catch {
+      setSignOutError("Couldn't sign out. Check your connection and try again.");
+      setSigningOut(false);
+    }
   }
 
   return (
@@ -41,6 +49,11 @@ export default function AdminLayout() {
         </Container>
       </Navbar>
       <Container fluid="lg" as="main" className="py-4">
+        {signOutError && (
+          <Alert variant="danger" dismissible onClose={() => setSignOutError(null)}>
+            {signOutError}
+          </Alert>
+        )}
         <Outlet />
       </Container>
     </div>
