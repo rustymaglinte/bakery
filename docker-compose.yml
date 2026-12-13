@@ -45,6 +45,20 @@ services:
     ports:
       - "${APP_PORT:-3000}:3000"
 
+  # Forwards Stripe test-mode events to the app (optional):
+  #   docker compose --profile stripe up -d
+  stripe:
+    image: stripe/stripe-cli:v1.56.3
+    profiles: ["stripe"]
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      STRIPE_API_KEY: ${STRIPE_SECRET_KEY:-}
+    command: >-
+      listen --forward-to http://app:3000/api/stripe/webhook
+      --events checkout.session.completed,checkout.session.expired,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed
+
   # Local email inbox for development: http://localhost:8025
   mailpit:
     image: axllent/mailpit:v1.35.1

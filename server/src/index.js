@@ -2,6 +2,8 @@ import { loadConfig } from "./config.js";
 import { createPool } from "./db/pool.js";
 import { createApp } from "./app.js";
 import { createEmailWorker, createMailTransport } from "./email/worker.js";
+import { createStripePayments } from "./payments/stripe.js";
+import { createPaymentReconciler } from "./ordering/reconcile.js";
 
 let config;
 try {
@@ -12,7 +14,26 @@ try {
 }
 
 const pool = createPool(config.databaseUrl);
-const app = createApp({ config, pool });
+
+let payments = null;
+if (config.stripeSecretKey && config.stripeWebhookSecret) {
+  payments = createStripePayments({
+    secretKey: config.stripeSecretKey,
+    webhookSecret: config.stripeWebhookSecret,
+  });
+} else if (config.stripeSecretKey || config.stripeWebhookSecret) {
+  console.warn("Set both STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET to enable online payment");
+}
+if (!payments) console.log("Online payment is disabled: only pay at pickup is offered");
+if (!config.turnstileSecretKey && config.env === "production") {
+  console.warn("TURNSTILE_SECRET_KEY is not set: the order form has no bot protection");
+}
+
+const app = createApp({ config, pool, payments });
+const reconciler = payments
+  ? createPaymentReconciler({ pool, payments, orders: app.locals.orders })
+  : null;
+reconciler?.start();
 
 const emailWorker = createEmailWorker({
   pool,
@@ -29,6 +50,7 @@ const server = app.listen(config.port, () => {
 function shutdown(signal) {
   console.log(`${signal} received, shutting down`);
   server.close(async () => {
+    reconciler?.stop();
     await emailWorker.stop();
     await pool.end();
     process.exit(0);

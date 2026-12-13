@@ -13,6 +13,7 @@ import { createTurnstileVerifier } from "./lib/turnstile.js";
 import { createTokenService } from "./ordering/tokens.js";
 import { createOrderService } from "./ordering/service.js";
 import { ordersRouter } from "./routes/orders.js";
+import { stripeWebhookRouter } from "./routes/stripeWebhook.js";
 
 // `payments` is the Stripe adapter (null disables online payment); `turnstile`
 // and `clock` can be replaced in tests.
@@ -54,6 +55,9 @@ export function createApp({
     }),
   );
 
+  // Needs the raw request body, so it comes before the JSON parser.
+  app.use("/api/stripe/webhook", stripeWebhookRouter({ payments, orders }));
+
   app.use(express.json({ limit: "100kb" }));
 
   const api = express.Router();
@@ -73,6 +77,7 @@ export function createApp({
   if (config.clientDist) serveClient(app, config.clientDist);
 
   app.use(errorHandler);
+  app.locals.orders = orders;
   return app;
 }
 
