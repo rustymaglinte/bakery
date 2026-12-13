@@ -1,4 +1,3 @@
-import React from "react";
 import NavBar from "./components/NavBar";
 import Home from "./components/Home";
 import About from "./components/About";
@@ -7,18 +6,18 @@ import Products from "./components/Products";
 import Location from "./components/Location";
 import Footer from "./components/Footer";
 
-const App = () => {
-  return (
-    <div>
-      <NavBar />
+const App = () => (
+  <>
+    <NavBar />
+    <main>
       <Home />
       <About />
       <Testimonies />
-      <Products />  
+      <Products />
       <Location />
-      <Footer />
-    </div>
-  )
-}
+    </main>
+    <Footer />
+  </>
+);
 
 export default App;
