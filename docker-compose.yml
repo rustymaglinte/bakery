@@ -39,9 +39,9 @@ services:
       # Set to 1 when running behind a reverse proxy / load balancer.
       TRUST_PROXY: ${TRUST_PROXY:-0}
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
-      # Required: the app refuses to start without it. Your email provider's SMTP
-      # server in production; for local
-      # testing use smtp://mailpit:1025 together with COMPOSE_PROFILES=dev.
+      # Required: the app refuses to start without it. Use your email provider's
+      # SMTP server in production, or smtp://mailpit:1025 with COMPOSE_PROFILES=dev
+      # for local testing.
       SMTP_URL: ${SMTP_URL:-}
     ports:
       - "${APP_PORT:-3000}:3000"

@@ -4,6 +4,7 @@ import { createApp } from "./app.js";
 import { createEmailWorker, createMailTransport } from "./email/worker.js";
 import { createStripePayments } from "./payments/stripe.js";
 import { createPaymentReconciler } from "./ordering/reconcile.js";
+import { createMaintenance } from "./maintenance.js";
 
 let config;
 try {
@@ -34,6 +35,8 @@ const reconciler = payments
   ? createPaymentReconciler({ pool, payments, orders: app.locals.orders })
   : null;
 reconciler?.start();
+const maintenance = createMaintenance({ pool, retention: config.retention });
+maintenance.start();
 
 const emailWorker = createEmailWorker({
   pool,
@@ -51,6 +54,7 @@ function shutdown(signal) {
   console.log(`${signal} received, shutting down`);
   server.close(async () => {
     await reconciler?.stop();
+    await maintenance.stop();
     await emailWorker.stop();
     await pool.end();
     process.exit(0);

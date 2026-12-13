@@ -32,6 +32,10 @@ const schema = z.object({
   TURNSTILE_SITE_KEY: z.string().optional(),
   TURNSTILE_SECRET_KEY: z.string().optional(),
   ORDER_RATE_LIMIT: z.coerce.number().int().positive().default(10),
+  // Data retention
+  SENT_EMAIL_RETENTION_DAYS: z.coerce.number().int().min(1).default(3),
+  FAILED_EMAIL_RETENTION_DAYS: z.coerce.number().int().min(1).default(30),
+  CUSTOMER_DATA_RETENTION_DAYS: z.coerce.number().int().min(30).default(365),
 }).superRefine((env, ctx) => {
   // Without SMTP, customers would never get their confirmations or order links.
   if (env.NODE_ENV === "production" && !env.SMTP_URL) {
@@ -71,5 +75,10 @@ export function loadConfig(env = process.env) {
     turnstileSiteKey: c.TURNSTILE_SITE_KEY || null,
     turnstileSecretKey: c.TURNSTILE_SECRET_KEY || null,
     orderRateLimit: c.ORDER_RATE_LIMIT,
+    retention: {
+      sentEmailDays: c.SENT_EMAIL_RETENTION_DAYS,
+      failedEmailDays: c.FAILED_EMAIL_RETENTION_DAYS,
+      customerDataDays: c.CUSTOMER_DATA_RETENTION_DAYS,
+    },
   };
 }
