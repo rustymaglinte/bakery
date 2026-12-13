@@ -1,0 +1,10 @@
+{
+  "name": "@bakery/server",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch --env-file-if-exists=../.env src/index.js",
+    "start": "node src/index.js"
+  }
+}

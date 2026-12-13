@@ -27,3 +27,6 @@ dist-ssr
 .env
 .env.*
 !.env.example
+
+# Uploaded product images (runtime data)
+server/uploads
