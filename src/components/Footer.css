@@ -1,22 +1,16 @@
-.socials {
-    margin: 0 1%;
-    font-family: 'Quicksand', sans-serif;
+.site-footer {
+  background-color: #f3cd84;
+  color: rgba(0, 0, 0, 0.75);
 }
 
 .contacts {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    background-color: #f3cd84;
-    font-family: 'Quicksand', sans-serif;
-    padding: 0 1%;
+  padding: 0 1%;
 }
 
 .copyright {
-    background-color: #e0ac4f;
-    font-family: 'Quicksand', sans-serif;
+  background-color: #e0ac4f;
 }
 
-.fab, .fa {
-    color: #bb5d2f;
+.footer-icon {
+  color: #bb5d2f;
 }
