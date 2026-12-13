@@ -53,12 +53,15 @@ describe("public product API", () => {
       description: expect.any(String),
       priceCents: expect.any(Number),
       imageUrl: expect.stringMatching(/^\/images\/[0-9a-f-]{36}$/),
+      maxPerOrder: 2,
+      requiresPrepayment: true,
     });
   });
 
   it("lists categories in display order", async () => {
     const res = await request(ctx.app).get("/api/categories");
     expect(res.body.map((c) => c.key)).toEqual(["cakes", "breads", "cookies", "pies", "muffins"]);
+    expect(res.body[0]).toMatchObject({ defaultMaxPerOrder: 2, requiresPrepayment: true });
   });
 
   it("requires admin for the full listing", async () => {
@@ -146,6 +149,37 @@ describe("creating products", () => {
   it("rejects images over 5 MB", async () => {
     const res = await createProduct(admin, valid, Buffer.alloc(5 * 1024 * 1024 + 1));
     expect(res.status).toBe(413);
+  });
+});
+
+describe("per-order limits", () => {
+  it("applies category defaults and starter overrides", async () => {
+    const products = (await request(ctx.app).get("/api/products")).body;
+    const byName = Object.fromEntries(products.map((p) => [p.name, p]));
+    expect(byName["Chocolate Drip Cake"]).toMatchObject({ maxPerOrder: 2, requiresPrepayment: true });
+    expect(byName["Classic Apple Pie"]).toMatchObject({ maxPerOrder: 2, requiresPrepayment: false });
+    expect(byName["Mini Apple Tarts (2)"].maxPerOrder).toBe(5);
+    expect(byName["Croissant Basket (6)"].maxPerOrder).toBe(4);
+    expect(byName["Crusty French Rolls (2)"].maxPerOrder).toBe(12);
+    expect(byName["Banana Muffin"].maxPerOrder).toBe(24);
+  });
+
+  it("lets admins set and clear a product's limit", async () => {
+    const set = await admin.patch("/api/products/10").field("maxPerOrder", "6");
+    expect(set.body).toMatchObject({ maxPerOrder: 6, maxPerOrderOverride: 6 });
+    const cleared = await admin.patch("/api/products/10").field("maxPerOrder", "");
+    expect(cleared.body).toMatchObject({ maxPerOrder: 24, maxPerOrderOverride: null });
+  });
+
+  it.each(["0", "100", "2.5", "abc"])("rejects limit %s", async (value) => {
+    const res = await admin.patch("/api/products/10").field("maxPerOrder", value);
+    expect(res.status).toBe(400);
+    expect(res.body.fields.maxPerOrder).toBeDefined();
+  });
+
+  it("uses the category default for new products unless one is given", async () => {
+    const res = await createProduct(admin, { ...valid, maxPerOrder: "3" });
+    expect(res.body).toMatchObject({ maxPerOrder: 3, maxPerOrderOverride: 3 });
   });
 });
 

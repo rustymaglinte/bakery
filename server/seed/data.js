@@ -1,11 +1,11 @@
 // Initial inventory inserted by `npm run seed` when the products table is empty.
-// `image` is a file in ./images, copied into the uploads directory.
+// `image` is a file in ./images. `maxPerOrder` overrides the category default.
 export const seedCategories = [
-  { key: "cakes", label: "Cakes", heading: "Delicious Cakes", sortOrder: 1 },
-  { key: "breads", label: "Breads & Pastries", heading: "Fresh Breads and Pastries", sortOrder: 2 },
-  { key: "cookies", label: "Cookies", heading: "Crunchy Cookies", sortOrder: 3 },
-  { key: "pies", label: "Pies & Tarts", heading: "Tasty Pies and Tarts", sortOrder: 4 },
-  { key: "muffins", label: "Muffins & Cupcakes", heading: "Fluffy Muffins and Cupcakes", sortOrder: 5 },
+  { key: "cakes", label: "Cakes", heading: "Delicious Cakes", sortOrder: 1, defaultMaxPerOrder: 2, requiresPrepayment: true },
+  { key: "breads", label: "Breads & Pastries", heading: "Fresh Breads and Pastries", sortOrder: 2, defaultMaxPerOrder: 24, requiresPrepayment: false },
+  { key: "cookies", label: "Cookies", heading: "Crunchy Cookies", sortOrder: 3, defaultMaxPerOrder: 24, requiresPrepayment: false },
+  { key: "pies", label: "Pies & Tarts", heading: "Tasty Pies and Tarts", sortOrder: 4, defaultMaxPerOrder: 2, requiresPrepayment: false },
+  { key: "muffins", label: "Muffins & Cupcakes", heading: "Fluffy Muffins and Cupcakes", sortOrder: 5, defaultMaxPerOrder: 24, requiresPrepayment: false },
 ];
 
 export const seedProducts = [
@@ -68,6 +68,7 @@ export const seedProducts = [
   {
     category: "breads",
     name: "Croissant Basket (6)",
+    maxPerOrder: 4,
     description:
       "Half a dozen of our golden croissants, baked fresh every morning.",
     priceCents: 2000,
@@ -92,6 +93,7 @@ export const seedProducts = [
   {
     category: "breads",
     name: "Crusty French Rolls (2)",
+    maxPerOrder: 12,
     description:
       "Flour-dusted rolls with a crackling crust and an open, chewy crumb.",
     priceCents: 400,
@@ -100,6 +102,7 @@ export const seedProducts = [
   {
     category: "breads",
     name: "Cream Puffs (6)",
+    maxPerOrder: 4,
     description:
       "Light choux pastry filled with vanilla cream and dusted with powdered sugar.",
     priceCents: 1200,
@@ -164,6 +167,7 @@ export const seedProducts = [
   {
     category: "pies",
     name: "Mini Apple Tarts (2)",
+    maxPerOrder: 5,
     description:
       "Individual lattice-topped tarts with a spiced apple filling.",
     priceCents: 900,
@@ -172,6 +176,7 @@ export const seedProducts = [
   {
     category: "pies",
     name: "Fruit & Prune Tartlet",
+    maxPerOrder: 5,
     description:
       "A rustic tartlet with caramelized fruit, prunes and candied orange peel.",
     priceCents: 550,

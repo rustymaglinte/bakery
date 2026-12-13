@@ -1,6 +1,8 @@
 const SELECT_PRODUCT = `
   SELECT p.id, c.key AS category, p.name, p.description, p.price_cents,
-         p.image_id, p.created_at, p.updated_at, p.removed_at
+         p.image_id, p.created_at, p.updated_at, p.removed_at, p.max_per_order,
+         COALESCE(p.max_per_order, c.default_max_per_order) AS effective_max_per_order,
+         c.requires_prepayment
   FROM products p
   JOIN categories c ON c.id = p.category_id`;
 
@@ -12,11 +14,15 @@ export function toProductJson(row, { includeAdminFields = false } = {}) {
     description: row.description,
     priceCents: row.price_cents,
     imageUrl: `/images/${row.image_id}`,
+    maxPerOrder: row.effective_max_per_order,
+    requiresPrepayment: row.requires_prepayment,
   };
   if (includeAdminFields) {
     product.createdAt = row.created_at;
     product.updatedAt = row.updated_at;
     product.removedAt = row.removed_at;
+    // null = category default applies
+    product.maxPerOrderOverride = row.max_per_order;
   }
   return product;
 }
@@ -49,11 +55,14 @@ export async function lockProduct(db, id) {
   return rows[0] ?? null;
 }
 
-export async function insertProduct(db, { categoryId, name, description, priceCents, imageId }) {
+export async function insertProduct(
+  db,
+  { categoryId, name, description, priceCents, imageId, maxPerOrder = null },
+) {
   const { rows } = await db.query(
-    `INSERT INTO products (category_id, name, description, price_cents, image_id)
-     VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-    [categoryId, name, description, priceCents, imageId],
+    `INSERT INTO products (category_id, name, description, price_cents, image_id, max_per_order)
+     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+    [categoryId, name, description, priceCents, imageId, maxPerOrder],
   );
   return getProduct(db, rows[0].id);
 }
@@ -64,6 +73,7 @@ const UPDATABLE_COLUMNS = {
   description: "description",
   priceCents: "price_cents",
   imageId: "image_id",
+  maxPerOrder: "max_per_order",
 };
 
 // Updates only the provided fields. Returns the updated row, or null if missing.

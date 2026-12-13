@@ -34,11 +34,20 @@ const productFields = {
   description: z.string().trim().max(500, "Description must be 500 characters or fewer"),
   category: z.string({ error: "Category is required" }).trim().min(1, "Category is required"),
   price,
+  // Blank = use the category default
+  maxPerOrder: z
+    .string()
+    .trim()
+    .regex(/^(\d{1,2})?$/, "Enter a whole number from 1 to 99, or leave blank")
+    .transform((s) => (s === "" ? null : Number(s)))
+    .refine((n) => n === null || (n >= 1 && n <= 99), "Enter a whole number from 1 to 99"),
 };
 
 const createSchema = z.object({
   ...productFields,
   description: productFields.description.default(""),
+  // zod v4 defaults skip the transform, so give the transformed value
+  maxPerOrder: productFields.maxPerOrder.default(null),
 });
 const updateSchema = z.object(productFields).partial();
 const idSchema = z.coerce.number().int().positive();
@@ -88,6 +97,7 @@ export function productsRouter({ pool }) {
         description: data.description,
         priceCents: data.price,
         imageId,
+        maxPerOrder: data.maxPerOrder,
       });
     });
     res.status(201).json(adminJson(row));
@@ -108,6 +118,7 @@ export function productsRouter({ pool }) {
         description: data.description,
         priceCents: data.price,
         categoryId,
+        maxPerOrder: data.maxPerOrder,
       };
       if (image) changes.imageId = await insertImage(tx, image);
       const updated = await updateProduct(tx, id, changes);

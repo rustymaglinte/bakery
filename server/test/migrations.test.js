@@ -94,7 +94,7 @@ describe("002 store images in database", () => {
   it("works on an empty database", async () => {
     await legacyDatabase([]);
     await runMigrations();
-    const { rows } = await pool.query("SELECT count(*)::int AS n FROM pgmigrations");
-    expect(rows[0].n).toBe(2);
+    const { rows } = await pool.query("SELECT name FROM pgmigrations ORDER BY id");
+    expect(rows.map((r) => r.name)).toContain("002_store-images-in-database");
   });
 });

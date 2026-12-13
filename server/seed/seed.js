@@ -23,10 +23,13 @@ export async function seed({ databaseUrl, adminEmail, adminPassword, log = conso
 
     for (const c of seedCategories) {
       await client.query(
-        `INSERT INTO categories (key, label, heading, sort_order) VALUES ($1, $2, $3, $4)
+        `INSERT INTO categories (key, label, heading, sort_order, default_max_per_order, requires_prepayment)
+         VALUES ($1, $2, $3, $4, $5, $6)
          ON CONFLICT (key) DO UPDATE
-           SET label = EXCLUDED.label, heading = EXCLUDED.heading, sort_order = EXCLUDED.sort_order`,
-        [c.key, c.label, c.heading, c.sortOrder],
+           SET label = EXCLUDED.label, heading = EXCLUDED.heading, sort_order = EXCLUDED.sort_order,
+               default_max_per_order = EXCLUDED.default_max_per_order,
+               requires_prepayment = EXCLUDED.requires_prepayment`,
+        [c.key, c.label, c.heading, c.sortOrder, c.defaultMaxPerOrder, c.requiresPrepayment],
       );
     }
     log(`Categories: ${seedCategories.length} ensured`);
@@ -37,9 +40,9 @@ export async function seed({ databaseUrl, adminEmail, adminPassword, log = conso
         const data = await fs.readFile(path.join(seedImagesDir, p.image));
         const imageId = await insertImage(client, { data, contentType: "image/webp" });
         await client.query(
-          `INSERT INTO products (category_id, name, description, price_cents, image_id)
-           VALUES ((SELECT id FROM categories WHERE key = $1), $2, $3, $4, $5)`,
-          [p.category, p.name, p.description, p.priceCents, imageId],
+          `INSERT INTO products (category_id, name, description, price_cents, image_id, max_per_order)
+           VALUES ((SELECT id FROM categories WHERE key = $1), $2, $3, $4, $5, $6)`,
+          [p.category, p.name, p.description, p.priceCents, imageId, p.maxPerOrder ?? null],
         );
       }
       log(`Products: inserted ${seedProducts.length} starter products`);
