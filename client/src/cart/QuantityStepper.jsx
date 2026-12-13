@@ -1,10 +1,20 @@
 import Button from "react-bootstrap/Button";
 
 // − n + control with limits; `label` names the product for screen readers.
-export default function QuantityStepper({ value, max, onChange, label, size = "sm" }) {
+// decrementRef / incrementRef let the parent move focus onto the buttons.
+export default function QuantityStepper({
+  value,
+  max,
+  onChange,
+  label,
+  size = "sm",
+  decrementRef,
+  incrementRef,
+}) {
   return (
     <div className="quantity-stepper" role="group" aria-label={`Quantity of ${label}`}>
       <Button
+        ref={decrementRef}
         variant="outline-dark"
         size={size}
         onClick={() => onChange(value - 1)}
@@ -16,6 +26,7 @@ export default function QuantityStepper({ value, max, onChange, label, size = "s
         {value}
       </span>
       <Button
+        ref={incrementRef}
         variant="outline-dark"
         size={size}
         onClick={() => onChange(value + 1)}

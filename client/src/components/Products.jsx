@@ -13,6 +13,16 @@ const Products = () => {
   const [selectedKey, setSelectedKey] = useState(null);
 
   const loading = productsLoading || categoriesLoading;
+
+  // WAI-ARIA tabs: arrow keys move between tabs; only the selected tab is in the Tab order.
+  const onTabKeyDown = (e, index) => {
+    const targets = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: categories.length - 1 };
+    if (!(e.key in targets)) return;
+    e.preventDefault();
+    const next = categories[(targets[e.key] + categories.length) % categories.length];
+    setSelectedKey(next.key);
+    document.getElementById(`tab-${next.key}`)?.focus();
+  };
   const error = productsError || categoriesError;
   const activeCategory = categories.find((c) => c.key === selectedKey) ?? categories[0];
   const visibleProducts = activeCategory
@@ -66,7 +76,7 @@ const Products = () => {
 
       {categories.length > 0 && (
         <div className="product-tabs" role="tablist" aria-label="Product categories">
-          {categories.map((c) => {
+          {categories.map((c, index) => {
             const selected = c.key === activeCategory?.key;
             return (
               <button
@@ -75,6 +85,8 @@ const Products = () => {
                 type="button"
                 role="tab"
                 aria-selected={selected}
+                tabIndex={selected ? 0 : -1}
+                onKeyDown={(e) => onTabKeyDown(e, index)}
                 aria-controls="product-panel"
                 className={`product-tab ${selected ? "active" : ""}`}
                 onClick={() => setSelectedKey(c.key)}
@@ -91,6 +103,7 @@ const Products = () => {
         role="tabpanel"
         aria-labelledby={activeCategory ? `tab-${activeCategory.key}` : undefined}
         aria-busy={loading}
+        tabIndex={0}
         className="product-panel"
       >
         {panel}

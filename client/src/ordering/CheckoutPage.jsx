@@ -29,6 +29,27 @@ function validate(form, paymentMethod) {
   return errors;
 }
 
+// Form fields in page order, with the element to focus when they have an error.
+const FIELD_ELEMENTS = [
+  ["pickupDate", "pickup-date"],
+  ["pickupHour", "pickup-hour"],
+  ["name", "customer-name"],
+  ["email", "customer-email"],
+  ["phone", "customer-phone"],
+  ["notes", "order-notes"],
+  ["paymentMethod", "pay-online", "pay-pickup"],
+];
+
+function focusFirstError(errors) {
+  const field = FIELD_ELEMENTS.find(([name]) => errors[name]);
+  if (!field) return;
+  const element = field
+    .slice(1)
+    .map((id) => document.getElementById(id))
+    .find((el) => el && !el.disabled);
+  element?.focus();
+}
+
 export default function CheckoutPage() {
   const navigate = useNavigate();
   const { cart, lines, subtotalCents, requiresPrepayment, loading, error: productsError, reload } =
@@ -87,7 +108,10 @@ export default function CheckoutPage() {
         : "Please wait for the verification check to finish";
     }
     setErrors(found);
-    if (Object.keys(found).length > 0) return;
+    if (Object.keys(found).length > 0) {
+      focusFirstError(found);
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -123,6 +147,7 @@ export default function CheckoutPage() {
       setTurnstileToken(null);
       const fields = err.fields ?? {};
       setErrors(fields);
+      focusFirstError(fields);
       setFormError(Array.isArray(fields.items) ? null : err.message);
     }
   }
