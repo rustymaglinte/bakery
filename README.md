@@ -18,7 +18,7 @@ docker compose up -d --build
 docker compose exec app node server/seed/seed.js   # categories, starter products, admin account
 ```
 
-Open http://localhost:3000, or http://localhost:3000/admin to sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD`. Emails sent by the app appear in Mailpit at http://localhost:8025.
+Open http://localhost:3000, or http://localhost:3000/admin to sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD`. Emails sent by the app appear in Mailpit at http://localhost:8025 (with `COMPOSE_PROFILES=dev` and `SMTP_URL=smtp://mailpit:1025` in `.env`).
 
 The app container applies database migrations on every start. All data, including product photos, lives in PostgreSQL in the `db-data` volume, so one database backup covers everything:
 
@@ -86,10 +86,13 @@ APP_PORT=3000
 # Public address of the site, used in email links and payment redirects
 PUBLIC_URL=http://localhost:3000
 
-# Email. Docker uses Mailpit by default (inbox at http://localhost:8025).
-# For production, use your email provider's SMTP settings, e.g.
+# Email (required in production; the app won't start without it).
+# Local testing: Mailpit catches every email (inbox at http://localhost:8025).
+SMTP_URL=smtp://mailpit:1025
+# Docker Compose profiles to start: "dev" runs Mailpit; add ",stripe" for the Stripe CLI.
+COMPOSE_PROFILES=dev
+# Production: your email provider's SMTP settings, e.g.
 #   SMTP_URL=smtp://username:password@smtp.provider.com:587
-# SMTP_URL=
 EMAIL_FROM=My Bakery <orders@mybakery.local>
 # Where new-order alerts go (optional)
 BAKERY_NOTIFY_EMAIL=
@@ -125,11 +128,15 @@ TRUST_PROXY=0
 | `TRUST_PROXY` | server | Needed for correct client IPs (login rate limit) behind a proxy |
 | `LOGIN_RATE_LIMIT` | server | Failed logins allowed per IP per 15 minutes (default 10) |
 | `PUBLIC_URL` | server | Base URL in emails and Stripe redirects |
-| `SMTP_URL`, `EMAIL_FROM` | server | Outgoing email. Without `SMTP_URL` (outside Docker), emails are printed to the server log |
+| `SMTP_URL`, `EMAIL_FROM` | server | Outgoing email. Required in production. In development without `SMTP_URL`, emails are printed to the server log |
 | `BAKERY_NOTIFY_EMAIL` | server | Receives an alert for every new order |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | server | Both needed for online payment |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | server | Bot check on the order form |
 | `ORDER_RATE_LIMIT` | server | Orders allowed per IP per hour (default 10) |
+| `SENT_EMAIL_RETENTION_DAYS` | server | Sent emails (which contain order links) are deleted after this many days (default 3) |
+| `FAILED_EMAIL_RETENTION_DAYS` | server | Permanently failed emails are kept this long for troubleshooting (default 30) |
+| `CUSTOMER_DATA_RETENTION_DAYS` | server | Customer name, email, phone and notes are removed from finished orders this many days after pickup (default 365) |
+| `COMPOSE_PROFILES` | Docker Compose | `dev` starts Mailpit; `stripe` starts the Stripe CLI |
 
 ## Admin area
 
@@ -157,11 +164,17 @@ TRUST_PROXY=0
 
 1. **No account:** customers enter name, email and phone at checkout.
 2. **Pay at pickup:** the order is confirmed immediately.
-3. **Pay online:** the order waits for Stripe's signed confirmation (webhook) before it is confirmed. A background check every 5 minutes settles any checkout whose confirmation never arrived. Unpaid checkouts are cancelled after about 35 minutes.
+3. **Pay online:** cards only, including Apple Pay and Google Pay.
+   - The order waits for Stripe's signed confirmation (webhook) before it is confirmed.
+   - If starting the payment fails, the order stays "awaiting payment", and submitting again continues with the same order.
+   - "Complete payment" reuses an open checkout and only starts a new one once the previous one has expired. A payment made on an older checkout is still credited, and a second payment for the same order is refunded automatically.
+   - A background check every 5 minutes settles checkouts whose confirmation never arrived, cancels abandoned ones (about 35 minutes after the checkout started), and retries failed refunds.
 4. **Confirmation email:** it has a private link (`/orders/<token>`) for viewing or cancelling until 6 PM the day before pickup. Cancelling an online-paid order refunds it automatically.
    - Tokens are 256-bit values derived from a server secret; the database stores only a hash and a nonce.
    - Links stop working a week after pickup. Changing `SESSION_SECRET` invalidates existing links.
 5. **Emails** are written to an outbox table in the same transaction as the order and sent by a background worker with retries, so an email outage never loses or blocks an order.
+6. **Refunds:** Stripe is never called inside a database transaction. A cancelled order that still holds a payment is recorded as "refund pending" and refunded, with retries until it succeeds. The customer's cancellation email goes out once the refund is done.
+7. **Data retention:** sent emails are deleted after 3 days. Customer details on finished orders are anonymized a year after pickup; totals and items are kept for sales history.
 
 **Abuse protection:**
 
@@ -174,7 +187,7 @@ TRUST_PROXY=0
 ### Testing online payment locally
 
 1. **Keys:** create a free Stripe account and copy the **test** secret key (`sk_test_…`) into `STRIPE_SECRET_KEY` in `.env`.
-2. **Forward Stripe's events to your machine:** run `docker compose --profile stripe up -d stripe`, then `docker compose logs stripe`. Copy the `whsec_…` webhook signing secret into `STRIPE_WEBHOOK_SECRET`.
+2. **Forward Stripe's events to your machine:** set `COMPOSE_PROFILES=dev,stripe` in `.env`, run `docker compose up -d`, then `docker compose logs stripe`. Copy the `whsec_…` webhook signing secret into `STRIPE_WEBHOOK_SECRET`.
 3. **Restart:** run `docker compose up -d app`.
 4. **Pay:** use the test card `4242 4242 4242 4242`, any future expiry date and any CVC.
 
@@ -245,7 +258,7 @@ server/
   migrations/           SQL migrations (node-pg-migrate)
   seed/                 seed script, starter data and photos
   test/                 API tests (Vitest + Supertest)
-docker-compose.yml      db (PostgreSQL), app, mailpit, and stripe (optional profile)
+docker-compose.yml      db (PostgreSQL) and app; mailpit (dev profile) and stripe (stripe profile)
 Dockerfile              multi-stage build: client build + server runtime
 ```
 
