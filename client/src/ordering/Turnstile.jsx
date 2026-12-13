@@ -39,6 +39,8 @@ export default function Turnstile({ siteKey, onToken, onError, resetSignal }) {
         if (cancelled || !container.current) return;
         widgetId.current = turnstile.render(container.current, {
           sitekey: siteKey,
+          // Must match the server's check (TURNSTILE_ACTION in server/src/lib/turnstile.js)
+          action: "order",
           callback: (token) => onTokenRef.current(token),
           "expired-callback": () => onTokenRef.current(null),
           "error-callback": () => {
