@@ -26,11 +26,14 @@ import {
   lockCustomer,
 } from "../repos/orders.js";
 
+// Largest value of a PostgreSQL integer column
+const MAX_INT = 2_147_483_647;
+
 const orderSchema = z.object({
   items: z
     .array(
       z.object({
-        productId: z.number().int().positive(),
+        productId: z.number().int().positive().max(MAX_INT),
         quantity: z.number().int().min(1).max(99),
       }),
       { error: "Your order is empty" },

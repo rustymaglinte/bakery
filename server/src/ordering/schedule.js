@@ -46,8 +46,12 @@ export function addDays(date, days) {
 
 export const weekday = (date) => toUtcDate(date).getUTCDay();
 
-export const isValidDateString = (value) =>
-  /^\d{4}-\d{2}-\d{2}$/.test(value) && toUtcDate(value).toISOString().slice(0, 10) === value;
+export function isValidDateString(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = toUtcDate(value);
+  // Month 13, day 32 etc. give an invalid Date; Feb 30 rolls over to March.
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
 
 export function pickupWindows(date) {
   const hours = ORDERING.pickupHours[weekday(date)];

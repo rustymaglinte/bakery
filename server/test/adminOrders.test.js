@@ -79,6 +79,8 @@ describe("admin orders", () => {
   it("defaults to today and validates the date", async () => {
     expect((await admin.get("/api/admin/orders")).body.date).toBe("2027-03-10");
     expect((await admin.get("/api/admin/orders?date=03/11/2027")).status).toBe(400);
+    expect((await admin.get("/api/admin/orders?date=2027-00-10")).status).toBe(400);
+    expect((await admin.post("/api/admin/orders/3000000000/paid")).status).toBe(404);
   });
 
   it("moves an order through ready and picked up, emailing when ready", async () => {

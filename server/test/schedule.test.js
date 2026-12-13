@@ -97,3 +97,12 @@ describe("cancellation and links", () => {
     expect(isManageLinkValid("2027-03-02", wedMorning)).toBe(false);
   });
 });
+
+describe("invalid dates", () => {
+  it.each(["2026-13-01", "2026-00-10", "2026-02-30", "2026-04-31", "2026-1-1", "", null, 20261201])(
+    "rejects %s without throwing",
+    (value) => {
+      expect(validatePickup(value, 9, wedMorning)).toEqual({ pickupDate: "Choose a pickup date" });
+    },
+  );
+});

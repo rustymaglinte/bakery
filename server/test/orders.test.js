@@ -145,6 +145,8 @@ describe("order validation", () => {
     [{ pickupDate: "2027-03-15" }, "pickupDate"], // Monday: closed
     [{ pickupHour: 17 }, "pickupHour"],
     [{ notes: "x".repeat(501) }, "notes"],
+    [{ pickupDate: "2027-13-01" }, "pickupDate"], // impossible month
+    [{ items: [{ productId: 3_000_000_000, quantity: 1 }] }, "items.0.productId"], // beyond integer range
   ])("rejects %j", async (overrides, field) => {
     const res = await place(order(overrides));
     expect(res.status).toBe(400);

@@ -9,7 +9,7 @@ import { countOpenOrdersByDate, getItemsForOrders, listOrdersForDate } from "../
 const PREP_STATUSES = new Set(["confirmed", "ready", "picked_up"]);
 
 const statusSchema = z.object({ status: z.enum(["confirmed", "ready", "picked_up", "no_show"]) });
-const idSchema = z.coerce.number().int().positive();
+const idSchema = z.coerce.number().int().positive().max(2_147_483_647);
 
 function toAdminJson(order, items) {
   return {

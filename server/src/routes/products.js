@@ -50,7 +50,7 @@ const createSchema = z.object({
   maxPerOrder: productFields.maxPerOrder.default(null),
 });
 const updateSchema = z.object(productFields).partial();
-const idSchema = z.coerce.number().int().positive();
+const idSchema = z.coerce.number().int().positive().max(2_147_483_647);
 
 function parseId(raw) {
   const result = idSchema.safeParse(raw);
