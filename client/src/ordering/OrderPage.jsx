@@ -4,7 +4,6 @@ import { Link, useParams, useSearchParams } from "react-router";
 import Alert from "react-bootstrap/Alert";
 import Badge from "react-bootstrap/Badge";
 import Button from "react-bootstrap/Button";
-import Modal from "react-bootstrap/Modal";
 import Spinner from "react-bootstrap/Spinner";
 import Table from "react-bootstrap/Table";
 import { api } from "../api/client";
@@ -12,25 +11,14 @@ import { PAYMENT_MAX_POLLS, queryKeys, useCustomerOrder } from "../hooks/queries
 import { clearPendingOrder } from "../cart/pendingOrder";
 import { formatPrice } from "../utils/formatPrice";
 import PageShell from "./PageShell";
+import ConfirmDialog from "../components/ConfirmDialog";
+import { BAKERY, BAKERY_ADDRESS } from "../bakery";
+import { useOrderingOptions } from "../hooks/queries";
+import { customerPaymentText, orderStatusBadge } from "../orders/labels";
 import { redirectTo } from "./redirect";
 
-const STATUS = {
-  pending_payment: { label: "Awaiting payment", bg: "warning", text: "dark" },
-  confirmed: { label: "Confirmed", bg: "success" },
-  ready: { label: "Ready for pickup", bg: "primary" },
-  picked_up: { label: "Picked up", bg: "secondary" },
-  cancelled: { label: "Cancelled", bg: "secondary" },
-  no_show: { label: "Not picked up", bg: "secondary" },
-};
 
 
-function paymentLine(order) {
-  if (order.refundPending) return `Refund of ${formatPrice(order.totalCents)} in progress`;
-  if (order.paymentStatus === "paid") return "Paid online";
-  if (order.paymentStatus === "refunded") return "Refunded";
-  if (order.paymentMethod === "pickup") return `Pay at pickup: ${formatPrice(order.totalCents)}`;
-  return "Not paid yet";
-}
 
 export default function OrderPage() {
   const { token } = useParams();
@@ -43,6 +31,7 @@ export default function OrderPage() {
     pollWhilePending: checkout === "success",
   });
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const cutoffLabel = useOrderingOptions().data?.cutoffLabel ?? "the cutoff time";
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState(null);
 
@@ -115,7 +104,7 @@ export default function OrderPage() {
     );
   }
 
-  const status = STATUS[order.status];
+  const status = orderStatusBadge(order.status, "customer");
 
   return (
     <PageShell>
@@ -162,9 +151,11 @@ export default function OrderPage() {
             {order.pickupDateLabel}, {order.pickupWindowLabel}
           </dd>
           <dt className="col-sm-3">Where</dt>
-          <dd className="col-sm-9">My Bakery, 2740 Monroe Ave, Rochester, NY 14618</dd>
+          <dd className="col-sm-9">
+            {BAKERY.name}, {BAKERY_ADDRESS}
+          </dd>
           <dt className="col-sm-3">Payment</dt>
-          <dd className="col-sm-9">{paymentLine(order)}</dd>
+          <dd className="col-sm-9">{customerPaymentText(order)}</dd>
         </dl>
 
         <Table size="sm" className="mb-3">
@@ -198,43 +189,30 @@ export default function OrderPage() {
         </div>
         {!order.canCancel && ["confirmed", "ready"].includes(order.status) && (
           <p className="small text-muted mt-2 mb-0">
-            Need to change something? Online cancellation closes at 6 PM the day before pickup, so
-            please call the bakery.
+            Need to change something? Online cancellation closes at {cutoffLabel} the day before
+            pickup, so please call the bakery.
           </p>
         )}
       </div>
 
-      <Modal
-        show={confirmCancel}
-        onHide={busy ? undefined : () => {
-          setConfirmCancel(false);
-          setActionError(null);
-        }}
-        centered
-      >
-        <Modal.Header closeButton={!busy}>
-          <Modal.Title>Cancel this order?</Modal.Title>
-        </Modal.Header>
-        <Modal.Body>
-          {actionError && (
-            <Alert variant="danger" className="mb-3">
-              {actionError}
-            </Alert>
-          )}
+      {confirmCancel && (
+        <ConfirmDialog
+          title="Cancel this order?"
+          confirmLabel="Cancel order"
+          cancelLabel="Keep order"
+          busy={busy}
+          error={actionError}
+          onConfirm={cancelOrder}
+          onCancel={() => {
+            setConfirmCancel(false);
+            setActionError(null);
+          }}
+        >
           {order.paymentStatus === "paid"
             ? `Your payment of ${formatPrice(order.totalCents)} will be refunded to your card.`
             : "Your order will be cancelled."}
-        </Modal.Body>
-        <Modal.Footer>
-          <Button variant="outline-secondary" onClick={() => setConfirmCancel(false)} disabled={busy}>
-            Keep order
-          </Button>
-          <Button variant="danger" onClick={cancelOrder} disabled={busy}>
-            {busy && <Spinner size="sm" className="me-2" aria-hidden="true" />}
-            Cancel order
-          </Button>
-        </Modal.Footer>
-      </Modal>
+        </ConfirmDialog>
+      )}
     </PageShell>
   );
 }

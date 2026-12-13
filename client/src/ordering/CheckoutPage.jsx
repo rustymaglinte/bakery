@@ -265,7 +265,8 @@ export default function CheckoutPage() {
                     <Form.Control.Feedback type="invalid">{errors.pickupHour}</Form.Control.Feedback>
                   </Form.Group>
                   <Form.Text className="col-12 mt-1" muted>
-                    Order by 6 PM for next-day pickup. Closed Mondays.
+                    Order by {config.cutoffLabel} for next-day pickup. Pickup {config.pickupHours.open}.
+                    {config.pickupHours.closed && ` ${config.pickupHours.closed}.`}
                   </Form.Text>
                 </Row>
               )}
@@ -383,7 +384,8 @@ export default function CheckoutPage() {
               {paymentMethod === "online" ? `Continue to payment · ${formatPrice(subtotalCents)}` : `Place order · ${formatPrice(subtotalCents)}`}
             </Button>
             <p className="small text-muted mt-2 mb-0">
-              No account needed. You can cancel until 6 PM the day before pickup using the link in your confirmation email.
+              No account needed. You can cancel until {config?.cutoffLabel ?? "the cutoff time"} the day
+              before pickup using the link in your confirmation email.
             </p>
           </Form>
         </Col>

@@ -25,6 +25,8 @@ const options = (overrides = {}) => ({
     },
   ],
   cutoffHour: 18,
+  cutoffLabel: "6 PM",
+  pickupHours: { open: "Tuesday–Sunday, 8 AM – 5 PM", closed: "Closed Mondays" },
   maxDaysAhead: 14,
   onlinePayments: true,
   turnstileSiteKey: null,

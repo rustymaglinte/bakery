@@ -10,7 +10,7 @@ import { useAdminProducts, useRefreshProducts } from "../hooks/queries";
 import useCategories from "../hooks/useCategories";
 import { formatPrice } from "../utils/formatPrice";
 import { useAuth } from "./auth/authContext";
-import ConfirmRemoveModal from "./ConfirmRemoveModal";
+import ConfirmDialog from "../components/ConfirmDialog";
 import ProductFormModal from "./ProductFormModal";
 
 const STATUS_FILTERS = [
@@ -247,12 +247,18 @@ export default function DashboardPage() {
         />
       )}
       {removing && (
-        <ConfirmRemoveModal
-          product={removing}
+        <ConfirmDialog
+          title="Remove product?"
+          confirmLabel="Remove from site"
           busy={busyId === removing.id}
-          onCancel={() => setRemoving(null)}
           onConfirm={confirmRemove}
-        />
+          onCancel={() => setRemoving(null)}
+        >
+          <p className="mb-0">
+            <strong>{removing.name}</strong> will no longer appear on the website. You can restore it
+            at any time from the <em>Removed</em> list.
+          </p>
+        </ConfirmDialog>
       )}
     </>
   );

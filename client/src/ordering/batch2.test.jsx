@@ -25,6 +25,8 @@ const TOKEN = "T".repeat(43);
 const options = (overrides = {}) => ({
   pickupDates: [{ date: "2027-03-11", label: "Thursday, March 11", windows: [{ hour: 9, label: "9 AM – 10 AM" }] }],
   cutoffHour: 18,
+  cutoffLabel: "6 PM",
+  pickupHours: { open: "Tuesday–Sunday, 8 AM – 5 PM", closed: "Closed Mondays" },
   maxDaysAhead: 14,
   onlinePayments: true,
   turnstileSiteKey: null,

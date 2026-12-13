@@ -1,4 +1,5 @@
 import { Link } from "react-router";
+import { BAKERY, BAKERY_ADDRESS } from "../bakery";
 import "./ordering.css";
 
 // Simple header/footer frame for the checkout and order pages.
@@ -14,7 +15,9 @@ export default function PageShell({ children }) {
         </Link>
       </header>
       <main className="order-main">{children}</main>
-      <footer className="order-footer">My Bakery · 2740 Monroe Ave, Rochester, NY 14618</footer>
+      <footer className="order-footer">
+        {BAKERY.name} · {BAKERY_ADDRESS}
+      </footer>
     </div>
   );
 }

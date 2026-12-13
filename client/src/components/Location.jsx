@@ -1,6 +1,6 @@
 import "./Location.css";
 
-const ADDRESS = "2740 Monroe Ave, Rochester, NY 14618";
+import { BAKERY_ADDRESS as ADDRESS } from "../bakery";
 const MAP_SRC = `https://maps.google.com/maps?q=${encodeURIComponent(ADDRESS)}&z=15&output=embed`;
 
 const Location = () => (

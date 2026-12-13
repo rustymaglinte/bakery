@@ -5,22 +5,30 @@ import Badge from "react-bootstrap/Badge";
 import Button from "react-bootstrap/Button";
 import Col from "react-bootstrap/Col";
 import Form from "react-bootstrap/Form";
-import Modal from "react-bootstrap/Modal";
 import Row from "react-bootstrap/Row";
 import Spinner from "react-bootstrap/Spinner";
 import { api } from "../api/client";
 import { useAdminOrders } from "../hooks/queries";
 import { formatPrice } from "../utils/formatPrice";
 import { useAuth } from "./auth/authContext";
+import ConfirmDialog from "../components/ConfirmDialog";
+import { adminPaymentBadge, orderStatusBadge } from "../orders/labels";
 
-const STATUS = {
-  pending_payment: { label: "Awaiting payment", bg: "warning", text: "dark" },
-  confirmed: { label: "Confirmed", bg: "success" },
-  ready: { label: "Ready", bg: "primary" },
-  picked_up: { label: "Picked up", bg: "secondary" },
-  cancelled: { label: "Cancelled", bg: "secondary" },
-  no_show: { label: "No-show", bg: "danger" },
-};
+function OrderBadges({ order }) {
+  const payment = adminPaymentBadge(order);
+  const status = orderStatusBadge(order.status, "admin");
+  return (
+    <>
+      <Badge bg={payment.bg} text={payment.text}>
+        {payment.label}
+      </Badge>
+      <Badge bg={status.bg} text={status.text}>
+        {status.label}
+      </Badge>
+    </>
+  );
+}
+
 const OPEN = new Set(["pending_payment", "confirmed", "ready"]);
 
 const addDays = (date, days) => {
@@ -32,15 +40,6 @@ const addDays = (date, days) => {
 const formatPhone = (digits) =>
   digits.length === 10 ? `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}` : digits;
 
-function paymentBadge(order) {
-  if (order.status === "cancelled" && order.paymentMethod === "online" && order.paymentStatus === "paid") {
-    return <Badge bg="danger">Refund pending</Badge>;
-  }
-  if (order.paymentStatus === "paid") return <Badge bg="success">{order.paymentMethod === "online" ? "Paid online" : "Paid"}</Badge>;
-  if (order.paymentStatus === "refunded") return <Badge bg="secondary">Refunded</Badge>;
-  if (order.paymentMethod === "pickup") return <Badge bg="warning" text="dark">Collect {formatPrice(order.totalCents)}</Badge>;
-  return <Badge bg="light" text="dark">Unpaid</Badge>;
-}
 
 export default function OrdersPage() {
   const { expire } = useAuth();
@@ -231,10 +230,7 @@ export default function OrdersPage() {
                             </div>
                           </div>
                           <div className="d-flex gap-1 align-items-start">
-                            {paymentBadge(o)}
-                            <Badge bg={STATUS[o.status].bg} text={STATUS[o.status].text}>
-                              {STATUS[o.status].label}
-                            </Badge>
+                            <OrderBadges order={o} />
                           </div>
                         </div>
                         <ul className="mb-1 mt-2 ps-3">
@@ -286,34 +282,23 @@ export default function OrdersPage() {
       ) : null}
 
       {cancelling && (
-        <Modal show onHide={busyId ? undefined : closeCancel} centered>
-          <Modal.Header closeButton={!busyId}>
-            <Modal.Title>Cancel {cancelling.number}?</Modal.Title>
-          </Modal.Header>
-          <Modal.Body>
-            {cancelError && (
-              <Alert variant="danger" className="mb-3">
-                {cancelError}
-              </Alert>
-            )}
-            <p className="mb-0">
-              {cancelling.customerName}&apos;s order will be cancelled and they&apos;ll get an email.
-              {cancelling.paymentMethod === "online" && cancelling.paymentStatus === "paid" &&
-                ` Their payment of ${formatPrice(cancelling.totalCents)} will be refunded to their card.`}
-              {cancelling.paymentMethod === "pickup" && cancelling.paymentStatus === "paid" &&
-                " They paid in person, so refund them at the counter."}
-            </p>
-          </Modal.Body>
-          <Modal.Footer>
-            <Button variant="outline-secondary" onClick={closeCancel} disabled={Boolean(busyId)}>
-              Keep order
-            </Button>
-            <Button variant="danger" onClick={confirmCancel} disabled={Boolean(busyId)}>
-              {busyId && <Spinner size="sm" className="me-2" aria-hidden="true" />}
-              Cancel order
-            </Button>
-          </Modal.Footer>
-        </Modal>
+        <ConfirmDialog
+          title={`Cancel ${cancelling.number}?`}
+          confirmLabel="Cancel order"
+          cancelLabel="Keep order"
+          busy={Boolean(busyId)}
+          error={cancelError}
+          onConfirm={confirmCancel}
+          onCancel={closeCancel}
+        >
+          <p className="mb-0">
+            {cancelling.customerName}&apos;s order will be cancelled and they&apos;ll get an email.
+            {cancelling.paymentMethod === "online" && cancelling.paymentStatus === "paid" &&
+              ` Their payment of ${formatPrice(cancelling.totalCents)} will be refunded to their card.`}
+            {cancelling.paymentMethod === "pickup" && cancelling.paymentStatus === "paid" &&
+              " They paid in person, so refund them at the counter."}
+          </p>
+        </ConfirmDialog>
       )}
     </>
   );

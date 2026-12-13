@@ -1,6 +1,7 @@
 import { Container, Row, Col } from "react-bootstrap";
 import { FaGem, FaHome, FaEnvelope, FaPhone, FaPrint } from "react-icons/fa";
 import useCategories from "../hooks/useCategories";
+import { BAKERY, BAKERY_ADDRESS } from "../bakery";
 import "./Footer.css";
 
 const links = [
@@ -52,23 +53,23 @@ const Footer = () => {
             </h6>
             <p>
               <FaHome className="footer-icon me-2" aria-hidden="true" />
-              2740 Monroe Ave, Rochester, NY 14618, United States
+              {BAKERY_ADDRESS}, {BAKERY.country}
             </p>
             <p>
               <FaEnvelope className="footer-icon me-3" aria-hidden="true" />
-              <a href="mailto:mybakery@gmail.com" className="text-reset">
-                mybakery@gmail.com
+              <a href={`mailto:${BAKERY.email}`} className="text-reset">
+                {BAKERY.email}
               </a>
             </p>
             <p>
               <FaPhone className="footer-icon me-3" aria-hidden="true" />
-              <a href="tel:+0123456788" className="text-reset">
-                + 01 234 567 88
+              <a href={BAKERY.phone.href} className="text-reset">
+                {BAKERY.phone.display}
               </a>
             </p>
             <p>
               <FaPrint className="footer-icon me-3" aria-hidden="true" />
-              Fax: + 01 234 567 89
+              Fax: {BAKERY.fax}
             </p>
           </Col>
         </Row>

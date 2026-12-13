@@ -5,10 +5,12 @@ import Offcanvas from "react-bootstrap/Offcanvas";
 import { formatPrice } from "../utils/formatPrice";
 import CartLines from "./CartLines";
 import useCartLines from "./useCartLines";
+import { useOrderingOptions } from "../hooks/queries";
 import "./cart.css";
 
 export default function CartDrawer({ show, onHide }) {
   const { cart, lines, subtotalCents, loading, error, reload } = useCartLines();
+  const cutoffLabel = useOrderingOptions().data?.cutoffLabel;
 
   return (
     <Offcanvas show={show} onHide={onHide} placement="end" aria-labelledby="cart-title">
@@ -42,7 +44,9 @@ export default function CartDrawer({ show, onHide }) {
                 <span>Subtotal</span>
                 <span>{formatPrice(subtotalCents)}</span>
               </div>
-              <p className="small text-muted">Pickup only · order by 6 PM for next-day pickup</p>
+              <p className="small text-muted">
+                Pickup only{cutoffLabel && ` · order by ${cutoffLabel} for next-day pickup`}
+              </p>
               <Link to="/order" className="btn btn-dark w-100" onClick={onHide}>
                 Choose pickup time
               </Link>
