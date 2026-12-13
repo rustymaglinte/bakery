@@ -17,6 +17,21 @@ const schema = z.object({
   // Defaults to true in production. Set false only for plain-HTTP local runs.
   COOKIE_SECURE: z.enum(["true", "false"]).optional(),
   LOGIN_RATE_LIMIT: z.coerce.number().int().positive().default(10),
+  // Public base URL of the site, used in emails and payment redirects
+  PUBLIC_URL: z.url().default("http://localhost:3000"),
+  // SMTP connection for outgoing email, e.g. smtp://user:pass@smtp.example.com:587.
+  // When unset, emails are written to the server log instead of being sent.
+  SMTP_URL: z.string().optional(),
+  EMAIL_FROM: z.string().default("My Bakery <orders@mybakery.local>"),
+  // Where new-order alerts go (optional)
+  BAKERY_NOTIFY_EMAIL: z.string().optional(),
+  // Stripe (online payment). When unset, only "pay at pickup" is offered.
+  STRIPE_SECRET_KEY: z.string().optional(),
+  STRIPE_WEBHOOK_SECRET: z.string().optional(),
+  // Cloudflare Turnstile bot protection. When unset, the check is skipped.
+  TURNSTILE_SITE_KEY: z.string().optional(),
+  TURNSTILE_SECRET_KEY: z.string().optional(),
+  ORDER_RATE_LIMIT: z.coerce.number().int().positive().default(10),
 });
 
 export function loadConfig(env = process.env) {
@@ -37,5 +52,14 @@ export function loadConfig(env = process.env) {
     trustProxy: c.TRUST_PROXY,
     cookieSecure: c.COOKIE_SECURE ? c.COOKIE_SECURE === "true" : c.NODE_ENV === "production",
     loginRateLimit: c.LOGIN_RATE_LIMIT,
+    publicUrl: c.PUBLIC_URL.replace(/\/+$/, ""),
+    smtpUrl: c.SMTP_URL || null,
+    emailFrom: c.EMAIL_FROM,
+    bakeryNotifyEmail: c.BAKERY_NOTIFY_EMAIL || null,
+    stripeSecretKey: c.STRIPE_SECRET_KEY || null,
+    stripeWebhookSecret: c.STRIPE_WEBHOOK_SECRET || null,
+    turnstileSiteKey: c.TURNSTILE_SITE_KEY || null,
+    turnstileSecretKey: c.TURNSTILE_SECRET_KEY || null,
+    orderRateLimit: c.ORDER_RATE_LIMIT,
   };
 }
