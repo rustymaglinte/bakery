@@ -16,5 +16,7 @@ module.exports = {
       'warn',
       { allowConstantExport: true },
     ],
+    // Props are documented by usage; revisit with TypeScript or PropTypes later.
+    'react/prop-types': 'off',
   },
 }
