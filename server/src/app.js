@@ -43,7 +43,7 @@ export function createApp({ config, pool }) {
   api.use("/health", healthRouter({ pool }));
   api.use("/auth", authRouter({ config, pool }));
   api.use("/categories", categoriesRouter({ pool }));
-  api.use("/products", productsRouter({ pool }));
+  api.use("/products", productsRouter({ config, pool }));
   api.use((req, res) => res.status(404).json({ error: "Not found" }));
   app.use("/api", api);
 
