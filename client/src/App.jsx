@@ -6,6 +6,8 @@ import NotFoundPage from "./pages/NotFoundPage";
 
 // The admin area is a separate bundle, so public visitors never download it.
 const AdminApp = lazy(() => import("./admin/AdminApp"));
+const CheckoutPage = lazy(() => import("./ordering/CheckoutPage"));
+const OrderPage = lazy(() => import("./ordering/OrderPage"));
 
 const PageLoading = () => (
   <div className="d-flex justify-content-center align-items-center vh-100" role="status">
@@ -17,6 +19,22 @@ const PageLoading = () => (
 const App = () => (
   <Routes>
     <Route path="/" element={<HomePage />} />
+    <Route
+      path="/order"
+      element={
+        <Suspense fallback={<PageLoading />}>
+          <CheckoutPage />
+        </Suspense>
+      }
+    />
+    <Route
+      path="/orders/:token"
+      element={
+        <Suspense fallback={<PageLoading />}>
+          <OrderPage />
+        </Suspense>
+      }
+    />
     <Route
       path="/admin/*"
       element={

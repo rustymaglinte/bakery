@@ -27,3 +27,26 @@
   font-weight: bold;
   text-align: center;
 }
+
+.product-order {
+  min-height: 2rem;
+}
+
+.product-limit {
+  font-size: 0.75rem;
+  font-weight: normal;
+  color: #6c757d;
+  margin-top: 0.25rem;
+}
+
+.quantity-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.quantity-value {
+  min-width: 1.5rem;
+  text-align: center;
+  font-weight: bold;
+}

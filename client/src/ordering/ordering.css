@@ -1,0 +1,55 @@
+.order-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: #faf6ee;
+}
+
+.order-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  background-color: #e0ac4f;
+}
+
+.order-brand {
+  font-family: "Bebas Neue", sans-serif;
+  font-size: 1.75rem;
+  color: #000;
+  text-decoration: none;
+}
+
+.order-main {
+  flex: 1;
+  width: 100%;
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem;
+}
+
+.order-footer {
+  text-align: center;
+  font-size: 0.85rem;
+  padding: 1rem;
+  color: #555;
+}
+
+.order-panel {
+  background-color: #fff;
+  border-radius: 0.5rem;
+  padding: 1.25rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.payment-option {
+  border: 1px solid #dee2e6;
+  border-radius: 0.5rem;
+  padding: 0.75rem 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.payment-option.selected {
+  border-color: #222;
+  background-color: #fdf8ee;
+}

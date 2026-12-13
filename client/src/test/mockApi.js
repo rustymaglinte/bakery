@@ -6,9 +6,9 @@ export const categories = [
 ];
 
 export const products = [
-  { id: 1, category: "cakes", name: "Chocolate Drip Cake", description: "Rich.", priceCents: 5500, imageUrl: "/images/aaaaaaaa-0000-4000-8000-000000000001", removedAt: null },
-  { id: 2, category: "breads", name: "Butter Croissant", description: "Flaky.", priceCents: 375, imageUrl: "/images/aaaaaaaa-0000-4000-8000-000000000002", removedAt: null },
-  { id: 3, category: "cakes", name: "Old Fruit Cake", description: "Retired.", priceCents: 3000, imageUrl: "/images/aaaaaaaa-0000-4000-8000-000000000003", removedAt: "2026-12-01T10:00:00Z" },
+  { id: 1, category: "cakes", name: "Chocolate Drip Cake", description: "Rich.", priceCents: 5500, imageUrl: "/images/aaaaaaaa-0000-4000-8000-000000000001", removedAt: null, maxPerOrder: 2, requiresPrepayment: true },
+  { id: 2, category: "breads", name: "Butter Croissant", description: "Flaky.", priceCents: 375, imageUrl: "/images/aaaaaaaa-0000-4000-8000-000000000002", removedAt: null, maxPerOrder: 24, requiresPrepayment: false },
+  { id: 3, category: "cakes", name: "Old Fruit Cake", description: "Retired.", priceCents: 3000, imageUrl: "/images/aaaaaaaa-0000-4000-8000-000000000003", removedAt: "2026-12-01T10:00:00Z", maxPerOrder: 2, requiresPrepayment: true },
 ];
 
 const json = (status, body) =>
