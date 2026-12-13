@@ -25,7 +25,11 @@ CREATE TABLE orders (
   id              serial PRIMARY KEY,
   -- Short code read out at the counter, e.g. MB-7K3Q2
   number          text NOT NULL UNIQUE,
-  -- SHA-256 of the secret "manage your order" token (the token itself is never stored)
+  -- The "manage your order" link token is HMAC(server secret, token_nonce).
+  -- Only the nonce and a SHA-256 of the token are stored, so the database
+  -- alone can't produce working links, but the server can re-create the link
+  -- for later emails (e.g. after online payment).
+  token_nonce     text NOT NULL,
   token_hash      text NOT NULL UNIQUE,
   status          text NOT NULL CHECK (status IN
                     ('pending_payment', 'confirmed', 'ready', 'picked_up', 'cancelled', 'no_show')),

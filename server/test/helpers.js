@@ -23,7 +23,8 @@ function testDatabaseUrl() {
 }
 
 // Fresh schema + seed data + app instance for a test file.
-export async function setupTestApp({ env = {} } = {}) {
+// `appOptions` is passed to createApp (payments, turnstile, clock).
+export async function setupTestApp({ env = {}, appOptions = {} } = {}) {
   const databaseUrl = testDatabaseUrl();
   const resetPool = createPool(databaseUrl);
   await resetPool.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
@@ -40,14 +41,16 @@ export async function setupTestApp({ env = {} } = {}) {
     NODE_ENV: "test",
     DATABASE_URL: databaseUrl,
     SESSION_SECRET: "test-session-secret-that-is-long-enough",
+    ORDER_RATE_LIMIT: "1000",
     ...env,
   });
   const pool = createPool(databaseUrl);
-  const app = createApp({ config, pool });
+  const app = createApp({ config, pool, ...appOptions });
 
   return {
     app,
     pool,
+    config,
     async close() {
       await pool.end();
     },

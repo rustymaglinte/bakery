@@ -9,9 +9,23 @@ import { productsRouter } from "./routes/products.js";
 import { authRouter } from "./routes/auth.js";
 import { imagesRouter } from "./routes/images.js";
 import { createSessionMiddleware } from "./lib/session.js";
+import { createTurnstileVerifier } from "./lib/turnstile.js";
+import { createTokenService } from "./ordering/tokens.js";
+import { createOrderService } from "./ordering/service.js";
+import { ordersRouter } from "./routes/orders.js";
 
-export function createApp({ config, pool }) {
+// `payments` is the Stripe adapter (null disables online payment); `turnstile`
+// and `clock` can be replaced in tests.
+export function createApp({
+  config,
+  pool,
+  payments = null,
+  turnstile = createTurnstileVerifier(config.turnstileSecretKey),
+  clock = () => new Date(),
+}) {
   const app = express();
+  const tokens = createTokenService(config.sessionSecret);
+  const orders = createOrderService({ pool, payments, config, tokens, clock });
 
   if (config.trustProxy) app.set("trust proxy", config.trustProxy);
 
@@ -20,12 +34,16 @@ export function createApp({ config, pool }) {
       contentSecurityPolicy: {
         directives: {
           "default-src": ["'self'"],
-          "script-src": ["'self'"],
+          "script-src": ["'self'", "https://challenges.cloudflare.com"],
           // react-bootstrap sets inline style attributes (carousel, collapse)
           "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
           "font-src": ["'self'", "https://fonts.gstatic.com"],
           "img-src": ["'self'", "data:", "blob:"],
-          "frame-src": ["https://maps.google.com", "https://www.google.com"],
+          "frame-src": [
+            "https://maps.google.com",
+            "https://www.google.com",
+            "https://challenges.cloudflare.com",
+          ],
           "connect-src": ["'self'"],
           "object-src": ["'none'"],
           "base-uri": ["'self'"],
@@ -45,6 +63,7 @@ export function createApp({ config, pool }) {
   api.use("/auth", authRouter({ config, pool }));
   api.use("/categories", categoriesRouter({ pool }));
   api.use("/products", productsRouter({ pool }));
+  api.use(ordersRouter({ pool, config, payments, turnstile, tokens, orders, clock }));
   api.use((req, res) => res.status(404).json({ error: "Not found" }));
   app.use("/api", api);
 
