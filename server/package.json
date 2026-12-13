@@ -8,7 +8,8 @@
     "start": "node src/index.js",
     "lint": "eslint . --max-warnings 0",
     "migrate": "node --env-file-if-exists=../.env src/db/migrate.js",
-    "seed": "node --env-file-if-exists=../.env seed/seed.js"
+    "seed": "node --env-file-if-exists=../.env seed/seed.js",
+    "test": "vitest run"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

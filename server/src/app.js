@@ -6,6 +6,8 @@ import { sameOrigin } from "./middleware/sameOrigin.js";
 import { healthRouter } from "./routes/health.js";
 import { categoriesRouter } from "./routes/categories.js";
 import { productsRouter } from "./routes/products.js";
+import { authRouter } from "./routes/auth.js";
+import { createSessionMiddleware } from "./lib/session.js";
 
 export function createApp({ config, pool }) {
   const app = express();
@@ -37,7 +39,9 @@ export function createApp({ config, pool }) {
 
   const api = express.Router();
   api.use(sameOrigin);
+  api.use(createSessionMiddleware({ config, pool }));
   api.use("/health", healthRouter({ pool }));
+  api.use("/auth", authRouter({ config, pool }));
   api.use("/categories", categoriesRouter({ pool }));
   api.use("/products", productsRouter({ pool }));
   api.use((req, res) => res.status(404).json({ error: "Not found" }));
