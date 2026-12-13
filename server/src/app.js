@@ -14,6 +14,7 @@ import { createTokenService } from "./ordering/tokens.js";
 import { createOrderService } from "./ordering/service.js";
 import { ordersRouter } from "./routes/orders.js";
 import { stripeWebhookRouter } from "./routes/stripeWebhook.js";
+import { adminOrdersRouter } from "./routes/adminOrders.js";
 
 // `payments` is the Stripe adapter (null disables online payment); `turnstile`
 // and `clock` can be replaced in tests.
@@ -68,6 +69,7 @@ export function createApp({
   api.use("/categories", categoriesRouter({ pool }));
   api.use("/products", productsRouter({ pool }));
   api.use(ordersRouter({ pool, config, payments, turnstile, tokens, orders, clock }));
+  api.use("/admin/orders", adminOrdersRouter({ pool, orders, clock }));
   api.use((req, res) => res.status(404).json({ error: "Not found" }));
   app.use("/api", api);
 

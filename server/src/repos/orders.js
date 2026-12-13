@@ -144,3 +144,31 @@ export async function findStalePendingOrders(db, olderThanMinutes) {
   );
   return rows;
 }
+
+export async function listOrdersForDate(db, date) {
+  const { rows } = await db.query(
+    `SELECT ${ORDER_COLUMNS} FROM orders WHERE pickup_date = $1 ORDER BY pickup_hour, id`,
+    [date],
+  );
+  return rows;
+}
+
+export async function getItemsForOrders(db, orderIds) {
+  const { rows } = await db.query(
+    `SELECT order_id, product_id, product_name, unit_price_cents, quantity
+     FROM order_items WHERE order_id = ANY($1) ORDER BY id`,
+    [orderIds],
+  );
+  return rows;
+}
+
+// Number of open orders per pickup date in a range (for the admin date picker).
+export async function countOpenOrdersByDate(db, from, to) {
+  const { rows } = await db.query(
+    `SELECT pickup_date AS date, count(*)::int AS orders FROM orders
+     WHERE pickup_date BETWEEN $1 AND $2 AND status IN ('confirmed', 'ready')
+     GROUP BY pickup_date ORDER BY pickup_date`,
+    [from, to],
+  );
+  return rows;
+}

@@ -124,6 +124,7 @@ describe("admin dashboard", () => {
       category: "breads",
       description: "",
       price: "6.50",
+      maxPerOrder: "",
     });
     expect(body.get("image").name).toBe("rye.png");
   });
@@ -148,5 +149,68 @@ describe("admin dashboard", () => {
     renderAt("/admin");
     expect(await screen.findByText(/session has expired/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
+  });
+});
+
+describe("admin orders page", () => {
+  const ordersDay = {
+    date: "2027-03-11",
+    dateLabel: "Thursday, March 11",
+    today: "2027-03-10",
+    orders: [
+      {
+        id: 7, number: "MB-AAA222", status: "confirmed", paymentMethod: "pickup", paymentStatus: "unpaid",
+        customerName: "Dana", customerEmail: "dana@example.test", customerPhone: "5855551234", notes: "Birthday!",
+        pickupDate: "2027-03-11", pickupHour: 9, pickupWindowLabel: "9 AM – 10 AM", totalCents: 2100,
+        items: [{ productId: 2, name: "Butter Croissant", quantity: 6, unitPriceCents: 350 }],
+      },
+      {
+        id: 8, number: "MB-BBB333", status: "cancelled", paymentMethod: "online", paymentStatus: "refunded",
+        customerName: "Lee", customerEmail: "lee@example.test", customerPhone: "5855559876", notes: "",
+        pickupDate: "2027-03-11", pickupHour: 10, pickupWindowLabel: "10 AM – 11 AM", totalCents: 5500,
+        items: [{ productId: 1, name: "Chocolate Drip Cake", quantity: 1, unitPriceCents: 5500 }],
+      },
+    ],
+    prepList: [{ productId: 2, name: "Butter Croissant", quantity: 6 }],
+    upcoming: [{ date: "2027-03-11", label: "Thursday, March 11", orders: 1 }],
+  };
+
+  it("shows open orders by pickup window with the prep list", async () => {
+    mockApi({ "GET /auth/me": [200, ADMIN], "GET /admin/orders": [200, ordersDay] });
+    renderAt("/admin/orders");
+
+    const order = await screen.findByRole("article", { name: "Order MB-AAA222" });
+    expect(within(order).getByText("(585) 555-1234")).toBeInTheDocument();
+    expect(within(order).getByText("Collect $21.00")).toBeInTheDocument();
+    expect(within(order).getByText("Note: Birthday!")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Pickup 9 AM – 10 AM" })).toBeInTheDocument();
+    expect(screen.queryByText("MB-BBB333")).not.toBeInTheDocument();
+
+    const prep = screen.getByRole("region", { name: "Prep list" });
+    expect(within(prep).getByText("Butter Croissant")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByLabelText(/Show cancelled and completed orders/));
+    expect(screen.getByText("MB-BBB333")).toBeInTheDocument();
+  });
+
+  it("marks an order ready and confirms cancellations", async () => {
+    const fetchMock = mockApi({
+      "GET /auth/me": [200, ADMIN],
+      "GET /admin/orders": [200, ordersDay],
+      "POST /admin/orders/7/status": [200, { id: 7, status: "ready" }],
+      "POST /admin/orders/7/cancel": [200, { id: 7, status: "cancelled" }],
+    });
+    renderAt("/admin/orders");
+    const order = await screen.findByRole("article", { name: "Order MB-AAA222" });
+
+    await userEvent.click(within(order).getByRole("button", { name: "Mark ready" }));
+    expect(await screen.findByText(/MB-AAA222 marked ready/)).toBeInTheDocument();
+    expect(JSON.parse(calls(fetchMock, "POST /admin/orders/7/status")[0][1].body)).toEqual({ status: "ready" });
+
+    await userEvent.click(within(order).getByRole("button", { name: "Cancel" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(calls(fetchMock, "POST /admin/orders/7/cancel")).toHaveLength(0);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel order" }));
+    expect(await screen.findByText(/MB-AAA222 cancelled/)).toBeInTheDocument();
   });
 });

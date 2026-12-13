@@ -22,6 +22,7 @@ export default function ProductFormModal({ product, categories, onClose, onSaved
     category: product?.category ?? categories[0]?.key ?? "",
     description: product?.description ?? "",
     price: product ? (product.priceCents / 100).toFixed(2) : "",
+    maxPerOrder: product?.maxPerOrderOverride != null ? String(product.maxPerOrderOverride) : "",
   }));
   const [file, setFile] = useState(null);
   const [errors, setErrors] = useState({});
@@ -53,6 +54,7 @@ export default function ProductFormModal({ product, categories, onClose, onSaved
     body.append("category", values.category);
     body.append("description", values.description.trim());
     body.append("price", values.price.trim());
+    body.append("maxPerOrder", values.maxPerOrder.trim());
     if (file) body.append("image", file);
 
     setSaving(true);
@@ -71,6 +73,7 @@ export default function ProductFormModal({ product, categories, onClose, onSaved
   }
 
   const imageSrc = previewUrl ?? product?.imageUrl;
+  const selectedCategory = categories.find((c) => c.key === values.category);
 
   return (
     <Modal show onHide={saving ? undefined : onClose} backdrop={saving ? "static" : true} centered size="lg">
@@ -127,6 +130,26 @@ export default function ProductFormModal({ product, categories, onClose, onSaved
                   </InputGroup>
                 </Form.Group>
               </div>
+
+              <Form.Group className="mb-3" controlId="product-max">
+                <Form.Label>Max per order</Form.Label>
+                <Form.Control
+                  inputMode="numeric"
+                  value={values.maxPerOrder}
+                  onChange={setField("maxPerOrder")}
+                  placeholder={
+                    selectedCategory ? `${selectedCategory.defaultMaxPerOrder} (category default)` : ""
+                  }
+                  isInvalid={!!errors.maxPerOrder}
+                  aria-describedby="product-max-help"
+                  style={{ maxWidth: "16rem" }}
+                />
+                <Form.Text id="product-max-help" muted>
+                  Leave blank to use the category default.
+                  {selectedCategory?.requiresPrepayment && " This category must be paid online."}
+                </Form.Text>
+                <Form.Control.Feedback type="invalid">{errors.maxPerOrder}</Form.Control.Feedback>
+              </Form.Group>
 
               <Form.Group controlId="product-description">
                 <Form.Label>Description</Form.Label>

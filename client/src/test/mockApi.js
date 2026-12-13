@@ -1,8 +1,8 @@
 import { vi } from "vitest";
 
 export const categories = [
-  { key: "cakes", label: "Cakes", heading: "Delicious Cakes" },
-  { key: "breads", label: "Breads & Pastries", heading: "Fresh Breads and Pastries" },
+  { key: "cakes", label: "Cakes", heading: "Delicious Cakes", defaultMaxPerOrder: 2, requiresPrepayment: true },
+  { key: "breads", label: "Breads & Pastries", heading: "Fresh Breads and Pastries", defaultMaxPerOrder: 24, requiresPrepayment: false },
 ];
 
 export const products = [
