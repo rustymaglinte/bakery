@@ -19,7 +19,11 @@ docker compose exec app node server/seed/seed.js   # categories, starter product
 
 Open http://localhost:3000, or http://localhost:3000/admin to sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
 
-The app container applies database migrations on every start. Data lives in two named volumes: `db-data` (PostgreSQL) and `uploads` (product photos). Back both up.
+The app container applies database migrations on every start. All data, including product photos, lives in PostgreSQL in the `db-data` volume, so one database backup covers everything:
+
+```bash
+docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > bakery.dump
+```
 
 ## Local development
 
@@ -33,7 +37,7 @@ npm run seed              # migrations + starter data + admin account
 npm run dev               # Express on :3000 and Vite on :5173
 ```
 
-Open http://localhost:5173. Vite forwards `/api` and `/uploads` requests to Express.
+Open http://localhost:5173. Vite forwards `/api` and `/images` requests to Express.
 
 ### Scripts (from the repo root)
 
@@ -91,7 +95,7 @@ TRUST_PROXY=0
 | `DATABASE_URL` | server, seed | Required |
 | `SESSION_SECRET` | server | Required, 32+ characters. Changing it signs everyone out |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | seed | Re-run the seed to change them. Any other admin is replaced, and all sessions are signed out |
-| `UPLOAD_DIR` | server, seed | Defaults to `server/uploads` (`/app/uploads` in Docker) |
+| `UPLOAD_DIR` | migration 002 | Only for upgrading an install that stored photos as files (default `server/uploads`) |
 | `CLIENT_DIST` | server | Path to the built client. Set in the Docker image |
 | `COOKIE_SECURE` | server | Defaults to `true` when `NODE_ENV=production` |
 | `TRUST_PROXY` | server | Needed for correct client IPs (login rate limit) behind a proxy |
@@ -100,7 +104,7 @@ TRUST_PROXY=0
 ## Admin area
 
 - **Sign in** at `/admin`. Sessions last 8 hours from the last activity. The public site has no link to the admin area.
-- **Add product:** name, category, price, optional description and a photo (JPEG, PNG or WebP up to 5 MB). Photos are resized to at most 1600 px and stored as WebP.
+- **Add product:** name, category, price, optional description and a photo (JPEG, PNG or WebP up to 5 MB).
 - **Edit:** change any field. Leave the photo empty to keep the current one.
 - **Remove:** hides the product from the public site. Removed products stay in the database and appear under the *Removed* filter, where they can be restored.
 - **Security:**
@@ -108,6 +112,16 @@ TRUST_PROXY=0
   - Sessions are kept in PostgreSQL. The session cookie is `HttpOnly` and `SameSite=Strict`.
   - Failed logins are rate-limited per IP.
   - Cross-origin write requests are rejected.
+
+## Product photos
+
+Photos are stored in PostgreSQL, in the `product_images` table (`bytea`), not as files:
+
+- **Upload:** multer reads the upload into memory. sharp checks the real file contents, fixes orientation, resizes to at most 1600 px and re-encodes as WebP, which also strips metadata such as EXIF/GPS.
+- **Save:** the photo and the product are written in one transaction, so a save either fully succeeds or changes nothing. Replacing a photo deletes the old one in the same transaction. Concurrent edits of a product are serialized with a row lock.
+- **Integrity:** each product references its photo through a foreign key, so a photo can't be deleted while it's in use and there are no orphaned files.
+- **Serving:** `GET /images/:id`. A photo's ID changes whenever the photo changes, so responses are cached for a year (`immutable`), and repeat requests are answered with `304 Not Modified` without touching the database.
+- **Removed products** keep their photo, so they can be restored.
 
 ## API
 
@@ -118,6 +132,7 @@ All responses are JSON. Prices are in cents.
 | GET | `/api/health` | | `{ status: "ok" }` when the database is reachable |
 | GET | `/api/categories` | | `[{ key, label, heading }]` in display order |
 | GET | `/api/products` | | Products on sale: `[{ id, category, name, description, priceCents, imageUrl }]` |
+| GET | `/images/:id` | | Product photo (WebP), cached for a year |
 | GET | `/api/products?include=removed` | admin | All products, plus `createdAt`, `updatedAt`, `removedAt` |
 | POST | `/api/products` | admin | Multipart: `name`, `category`, `price` (e.g. `"4.50"`), `description`, `image` (required) |
 | PATCH | `/api/products/:id` | admin | Multipart. Any subset of the fields above |
