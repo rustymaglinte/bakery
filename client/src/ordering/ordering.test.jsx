@@ -151,6 +151,19 @@ describe("checkout", () => {
     expect(calls(fetchMock, "POST /orders")).toHaveLength(0);
   });
 
+  it("continues with the existing order when a submission is retried", async () => {
+    mockApi({
+      "GET /products": [200, onSale],
+      "GET /ordering/options": [200, options()],
+      "POST /orders": [200, { number: "MB-ABC234", status: "pending_payment", duplicate: true, managePath: `/orders/${TOKEN}`, checkoutUrl: "https://checkout.stripe.test/cs_9" }],
+    });
+    renderAt("/order", [{ productId: 1, quantity: 1 }]);
+    await fillDetails();
+    await userEvent.click(screen.getByRole("button", { name: /Continue to payment/ }));
+    await waitFor(() => expect(redirectTo).toHaveBeenCalledWith("https://checkout.stripe.test/cs_9"));
+    expect(screen.queryByText(/already placed/)).not.toBeInTheDocument();
+  });
+
   it("explains an empty order", async () => {
     mockApi({ "GET /products": [200, onSale], "GET /ordering/options": [200, options()] });
     renderAt("/order");
@@ -199,6 +212,12 @@ describe("order page", () => {
     expect(await screen.findByText(/payment wasn't completed/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Complete payment" }));
     await waitFor(() => expect(redirectTo).toHaveBeenCalledWith("https://checkout.stripe.test/cs_2"));
+  });
+
+  it("shows a refund that is still in progress", async () => {
+    mockApi({ [`GET /orders/${TOKEN}`]: [200, view({ status: "cancelled", paymentStatus: "paid", refundPending: true, canCancel: false })] });
+    renderAt(`/orders/${TOKEN}`);
+    expect(await screen.findByText("Refund of $55.00 in progress")).toBeInTheDocument();
   });
 
   it("explains an invalid or expired link", async () => {

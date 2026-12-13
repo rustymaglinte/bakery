@@ -40,7 +40,6 @@ export default function CheckoutPage() {
   const [submitting, setSubmitting] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState(null);
   const [turnstileReset, setTurnstileReset] = useState(0);
-  const [notice, setNotice] = useState(null);
   // One key per checkout visit: a retried submit can't create a second order.
   const [idempotencyKey] = useState(() => crypto.randomUUID());
 
@@ -99,17 +98,12 @@ export default function CheckoutPage() {
           turnstileToken: turnstileToken ?? undefined,
         },
       });
-      if (result.duplicate) {
-        cart.clear();
-        setNotice(`Your order ${result.number} was already placed. Check your email for the details.`);
-        setSubmitting(false);
-        return;
-      }
+      // A retried submission returns the existing order; continue with it.
       cart.clear();
       if (result.checkoutUrl) {
         redirectTo(result.checkoutUrl);
       } else {
-        navigate(`${result.managePath}?placed=1`, { replace: true });
+        navigate(`${result.managePath}${result.duplicate ? "" : "?placed=1"}`, { replace: true });
       }
     } catch (err) {
       setSubmitting(false);
@@ -119,15 +113,6 @@ export default function CheckoutPage() {
       setErrors(fields);
       setFormError(Array.isArray(fields.items) ? null : err.message);
     }
-  }
-
-  if (notice) {
-    return (
-      <PageShell>
-        <Alert variant="success">{notice}</Alert>
-        <Link to="/">Back to My Bakery</Link>
-      </PageShell>
-    );
   }
 
   if (!loading && lines.length === 0) {

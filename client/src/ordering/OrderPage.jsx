@@ -25,6 +25,7 @@ const PAYMENT_POLL_MS = 2000;
 const PAYMENT_POLL_LIMIT = 15;
 
 function paymentLine(order) {
+  if (order.refundPending) return `Refund of ${formatPrice(order.totalCents)} in progress`;
   if (order.paymentStatus === "paid") return "Paid online";
   if (order.paymentStatus === "refunded") return "Refunded";
   if (order.paymentMethod === "pickup") return `Pay at pickup: ${formatPrice(order.totalCents)}`;

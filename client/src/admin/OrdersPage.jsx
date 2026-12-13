@@ -33,6 +33,9 @@ const formatPhone = (digits) =>
   digits.length === 10 ? `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}` : digits;
 
 function paymentBadge(order) {
+  if (order.status === "cancelled" && order.paymentMethod === "online" && order.paymentStatus === "paid") {
+    return <Badge bg="danger">Refund pending</Badge>;
+  }
   if (order.paymentStatus === "paid") return <Badge bg="success">{order.paymentMethod === "online" ? "Paid online" : "Paid"}</Badge>;
   if (order.paymentStatus === "refunded") return <Badge bg="secondary">Refunded</Badge>;
   if (order.paymentMethod === "pickup") return <Badge bg="warning" text="dark">Collect {formatPrice(order.totalCents)}</Badge>;
