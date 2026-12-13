@@ -3,7 +3,8 @@
 A website for a neighborhood bakery, with an admin area for managing the inventory.
 
 - **Public site:** hero slideshow, about section, testimonials, product catalog by category, Google Map and contact details.
-- **Admin area** (`/admin`): sign in to add, edit, remove and restore products, including photo uploads.
+- **Online pre-orders for pickup:** customers pick items, a pickup day and time, and pay online (Stripe) or at pickup. No account needed: they get a confirmation email with a private link to view or cancel.
+- **Admin area** (`/admin`): manage products and photos; see each day's orders and prep list, mark orders ready or picked up, and cancel with automatic refunds.
 
 **Stack:** React 18 + Vite + react-bootstrap (client), Node.js + Express 5 (server), PostgreSQL 18, Docker.
 
@@ -17,7 +18,7 @@ docker compose up -d --build
 docker compose exec app node server/seed/seed.js   # categories, starter products, admin account
 ```
 
-Open http://localhost:3000, or http://localhost:3000/admin to sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
+Open http://localhost:3000, or http://localhost:3000/admin to sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD`. Emails sent by the app appear in Mailpit at http://localhost:8025.
 
 The app container applies database migrations on every start. All data, including product photos, lives in PostgreSQL in the `db-data` volume, so one database backup covers everything:
 
@@ -82,6 +83,29 @@ ADMIN_PASSWORD=
 PORT=3000
 APP_PORT=3000
 
+# Public address of the site, used in email links and payment redirects
+PUBLIC_URL=http://localhost:3000
+
+# Email. Docker uses Mailpit by default (inbox at http://localhost:8025).
+# For production, use your email provider's SMTP settings, e.g.
+#   SMTP_URL=smtp://username:password@smtp.provider.com:587
+# SMTP_URL=
+EMAIL_FROM=My Bakery <orders@mybakery.local>
+# Where new-order alerts go (optional)
+BAKERY_NOTIFY_EMAIL=
+
+# Stripe test-mode keys enable online payment (dashboard.stripe.com/test/apikeys).
+# Without them, only "pay at pickup" is offered.
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
+
+# Cloudflare Turnstile bot protection for the order form (optional locally,
+# recommended in production). Cloudflare's always-pass test keys:
+#   TURNSTILE_SITE_KEY=1x00000000000000000000AA
+#   TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+TURNSTILE_SITE_KEY=
+TURNSTILE_SECRET_KEY=
+
 # Session cookies are HTTPS-only by default in Docker/production.
 # Set to false to sign in over plain HTTP (e.g. the Docker app on localhost).
 COOKIE_SECURE=false
@@ -100,6 +124,12 @@ TRUST_PROXY=0
 | `COOKIE_SECURE` | server | Defaults to `true` when `NODE_ENV=production` |
 | `TRUST_PROXY` | server | Needed for correct client IPs (login rate limit) behind a proxy |
 | `LOGIN_RATE_LIMIT` | server | Failed logins allowed per IP per 15 minutes (default 10) |
+| `PUBLIC_URL` | server | Base URL in emails and Stripe redirects |
+| `SMTP_URL`, `EMAIL_FROM` | server | Outgoing email. Without `SMTP_URL` (outside Docker), emails are printed to the server log |
+| `BAKERY_NOTIFY_EMAIL` | server | Receives an alert for every new order |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | server | Both needed for online payment |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | server | Bot check on the order form |
+| `ORDER_RATE_LIMIT` | server | Orders allowed per IP per hour (default 10) |
 
 ## Admin area
 
@@ -112,6 +142,47 @@ TRUST_PROXY=0
   - Sessions are kept in PostgreSQL. The session cookie is `HttpOnly` and `SameSite=Strict`.
   - Failed logins are rate-limited per IP.
   - Cross-origin write requests are rejected.
+
+## Online ordering
+
+**Rules** (in `server/src/ordering/schedule.js` and the category/product settings):
+
+- **Pickup hours:** Tuesday–Sunday, 8 AM–5 PM, in one-hour windows. Closed Mondays.
+- **Notice:** order by 6 PM for next-day pickup, up to 14 days ahead. Dates and times use the bakery's time zone (America/New_York).
+- **Limits per order:** cakes and pies 2, mini tarts 5, breads, cookies and muffins 24. Packs are counted as packs (Croissant Basket of 6: max 4). Admins can change any product's limit.
+- **Cakes must be paid online.** Other orders can be paid online or at pickup.
+- **Prices** include tax and are always recalculated on the server.
+
+**How it works:**
+
+1. **No account:** customers enter name, email and phone at checkout.
+2. **Pay at pickup:** the order is confirmed immediately.
+3. **Pay online:** the order waits for Stripe's signed confirmation (webhook) before it is confirmed. A background check every 5 minutes settles any checkout whose confirmation never arrived. Unpaid checkouts are cancelled after about 35 minutes.
+4. **Confirmation email:** it has a private link (`/orders/<token>`) for viewing or cancelling until 6 PM the day before pickup. Cancelling an online-paid order refunds it automatically.
+   - Tokens are 256-bit values derived from a server secret; the database stores only a hash and a nonce.
+   - Links stop working a week after pickup. Changing `SESSION_SECRET` invalidates existing links.
+5. **Emails** are written to an outbox table in the same transaction as the order and sent by a background worker with retries, so an email outage never loses or blocks an order.
+
+**Abuse protection:**
+
+- An optional Turnstile bot check on the order form.
+- Per-IP rate limits.
+- One open pay-at-pickup order per email or phone.
+- After a **no-show**, that customer must pay online.
+- Retried or double-clicked submissions return the same order.
+
+### Testing online payment locally
+
+1. **Keys:** create a free Stripe account and copy the **test** secret key (`sk_test_…`) into `STRIPE_SECRET_KEY` in `.env`.
+2. **Forward Stripe's events to your machine:** run `docker compose --profile stripe up -d stripe`, then `docker compose logs stripe`. Copy the `whsec_…` webhook signing secret into `STRIPE_WEBHOOK_SECRET`.
+3. **Restart:** run `docker compose up -d app`.
+4. **Pay:** use the test card `4242 4242 4242 4242`, any future expiry date and any CVC.
+
+### Admin: orders
+
+- **`/admin/orders`:** shows one pickup day at a time, grouped by pickup window, with links to upcoming days.
+- **Prep list:** the total of each product to bake for that day. **Print** gives a clean sheet for the kitchen.
+- **Actions:** mark ready (emails the customer), mark paid (pay-at-pickup orders), picked up, no-show, and cancel (refunds online payments and emails the customer).
 
 ## Product photos
 
@@ -138,6 +209,16 @@ All responses are JSON. Prices are in cents.
 | PATCH | `/api/products/:id` | admin | Multipart. Any subset of the fields above |
 | DELETE | `/api/products/:id` | admin | Remove from public view (idempotent) |
 | POST | `/api/products/:id/restore` | admin | Put a removed product back on sale |
+| GET | `/api/ordering/options` | | Pickup dates and windows, whether online payment is available, Turnstile site key |
+| POST | `/api/orders` | | Place an order: `{ items: [{ productId, quantity }], pickupDate, pickupHour, name, email, phone, notes?, paymentMethod: "online" \| "pickup", idempotencyKey, turnstileToken? }`. Returns `managePath` and, for online payment, `checkoutUrl` |
+| GET | `/api/orders/:token` | link | Order status for the customer |
+| POST | `/api/orders/:token/cancel` | link | Cancel (refunds online payments) |
+| POST | `/api/orders/:token/checkout` | link | Resume an unfinished online payment |
+| POST | `/api/stripe/webhook` | Stripe signature | Payment events from Stripe |
+| GET | `/api/admin/orders?date=YYYY-MM-DD` | admin | A day's orders, prep list and upcoming days |
+| POST | `/api/admin/orders/:id/status` | admin | `{ status: "ready" \| "picked_up" \| "no_show" \| "confirmed" }` |
+| POST | `/api/admin/orders/:id/paid` | admin | Mark a pay-at-pickup order as paid |
+| POST | `/api/admin/orders/:id/cancel` | admin | Cancel any open order (refunds online payments) |
 | POST | `/api/auth/login` | | `{ email, password }` sets the session cookie |
 | POST | `/api/auth/logout` | | Ends the session |
 | GET | `/api/auth/me` | admin | `{ email }` of the signed-in admin |
@@ -148,18 +229,23 @@ Validation errors return `400` with `{ error, fields: { field: message } }`.
 
 ```
 client/                 React app (Vite)
-  src/admin/            admin area: login, dashboard, product form (lazy-loaded bundle)
+  src/admin/            admin area: login, inventory, orders (lazy-loaded bundle)
+  src/cart/             cart state (browser storage), drawer and quantity controls
+  src/ordering/         checkout and order status pages
   src/components/       public page sections
   src/hooks/            useProducts, useCategories, useApi
   src/api/client.js     fetch wrapper
 server/
   src/app.js            Express app: security headers, sessions, routes, static files
-  src/routes/           auth, products, categories, health
+  src/routes/           auth, products, categories, images, orders, admin orders, Stripe webhook
+  src/ordering/         pickup schedule, cart pricing, order operations, payment reconciliation
+  src/email/            outbox, templates and the sending worker
+  src/payments/         Stripe adapter
   src/repos/            SQL queries
   migrations/           SQL migrations (node-pg-migrate)
   seed/                 seed script, starter data and photos
   test/                 API tests (Vitest + Supertest)
-docker-compose.yml      db (PostgreSQL) and app services
+docker-compose.yml      db (PostgreSQL), app, mailpit, and stripe (optional profile)
 Dockerfile              multi-stage build: client build + server runtime
 ```
 
@@ -172,3 +258,9 @@ Dockerfile              multi-stage build: client build + server runtime
 
 - The testimonials in `client/src/components/Testimonies.jsx` are samples. Replace them with real customer reviews before launch.
 - The email and phone numbers in the footer are placeholders.
+- Before going live with ordering:
+  - set up a real email provider (`SMTP_URL`) with a verified sending domain
+  - switch Stripe to live keys and a production webhook endpoint (`https://<your-domain>/api/stripe/webhook`)
+  - enable Turnstile
+  - confirm the pickup hours in `server/src/ordering/schedule.js`
+  - check whether sales tax applies to your products
