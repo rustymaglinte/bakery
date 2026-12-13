@@ -11,7 +11,9 @@
     "build": "npm run build -w client",
     "lint": "npm run lint --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
-    "start": "npm start -w server"
+    "start": "npm start -w server",
+    "migrate": "npm run migrate -w server",
+    "seed": "npm run seed -w server"
   },
   "devDependencies": {
     "concurrently": "^10.1.0"
