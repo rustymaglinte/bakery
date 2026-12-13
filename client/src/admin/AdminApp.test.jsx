@@ -1,3 +1,4 @@
+import { QueryProvider } from "../test/providers";
 import { describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -9,9 +10,11 @@ const ADMIN = { email: "owner@bakery.test" };
 
 function renderAt(path) {
   return render(
-    <MemoryRouter initialEntries={[path]}>
-      <App />
-    </MemoryRouter>,
+    <QueryProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <App />
+      </MemoryRouter>
+    </QueryProvider>,
   );
 }
 

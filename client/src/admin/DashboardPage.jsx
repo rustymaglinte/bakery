@@ -6,7 +6,7 @@ import Form from "react-bootstrap/Form";
 import Spinner from "react-bootstrap/Spinner";
 import Table from "react-bootstrap/Table";
 import { api } from "../api/client";
-import useApi from "../hooks/useApi";
+import { useAdminProducts, useRefreshProducts } from "../hooks/queries";
 import useCategories from "../hooks/useCategories";
 import { formatPrice } from "../utils/formatPrice";
 import { useAuth } from "./auth/authContext";
@@ -21,7 +21,8 @@ const STATUS_FILTERS = [
 
 export default function DashboardPage() {
   const { expire } = useAuth();
-  const { data, loading, error, reload } = useApi("/products?include=removed");
+  const { data, loading, error, reload } = useAdminProducts();
+  const refreshProducts = useRefreshProducts();
   const { categories } = useCategories();
   const products = useMemo(() => data ?? [], [data]);
 
@@ -64,7 +65,7 @@ export default function DashboardPage() {
       variant: "success",
       text: isNew ? `“${product.name}” was added to the website.` : `“${product.name}” was updated.`,
     });
-    reload();
+    refreshProducts();
   }
 
   async function confirmRemove() {
@@ -77,7 +78,7 @@ export default function DashboardPage() {
         text: `“${product.name}” was removed from the website.`,
         undoId: product.id,
       });
-      reload();
+      refreshProducts();
     } catch (err) {
       handleApiError(err, "remove the product");
     } finally {
@@ -91,7 +92,7 @@ export default function DashboardPage() {
     try {
       await api(`/products/${product.id}/restore`, { method: "POST" });
       setNotice({ variant: "success", text: `“${product.name}” is back on the website.` });
-      reload();
+      refreshProducts();
     } catch (err) {
       handleApiError(err, "restore the product");
     } finally {

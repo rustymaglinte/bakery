@@ -7,8 +7,9 @@ import useCategories from "../hooks/useCategories";
 import "./Products.css";
 
 const Products = () => {
-  const { products, loading: productsLoading, error: productsError } = useProducts();
-  const { categories, loading: categoriesLoading, error: categoriesError } = useCategories();
+  const { products, loading: productsLoading, error: productsError, reload: reloadProducts } = useProducts();
+  const { categories, loading: categoriesLoading, error: categoriesError, reload: reloadCategories } =
+    useCategories();
   const [selectedKey, setSelectedKey] = useState(null);
 
   const loading = productsLoading || categoriesLoading;
@@ -30,7 +31,14 @@ const Products = () => {
     panel = (
       <div className="product-status" role="alert">
         <p>Sorry, we couldn&apos;t load the menu right now.</p>
-        <Button variant="dark" size="sm" onClick={() => window.location.reload()}>
+        <Button
+          variant="dark"
+          size="sm"
+          onClick={() => {
+            if (productsError) reloadProducts();
+            if (categoriesError) reloadCategories();
+          }}
+        >
           Try again
         </Button>
       </div>

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useParams, useSearchParams } from "react-router";
 import Alert from "react-bootstrap/Alert";
 import Badge from "react-bootstrap/Badge";
@@ -7,6 +8,7 @@ import Modal from "react-bootstrap/Modal";
 import Spinner from "react-bootstrap/Spinner";
 import Table from "react-bootstrap/Table";
 import { api } from "../api/client";
+import { PAYMENT_MAX_POLLS, queryKeys, useCustomerOrder } from "../hooks/queries";
 import { clearPendingOrder } from "../cart/pendingOrder";
 import { formatPrice } from "../utils/formatPrice";
 import PageShell from "./PageShell";
@@ -21,9 +23,6 @@ const STATUS = {
   no_show: { label: "Not picked up", bg: "secondary" },
 };
 
-// How long to wait for Stripe's confirmation after returning from checkout
-const PAYMENT_POLL_MS = 2000;
-const PAYMENT_POLL_LIMIT = 15;
 
 function paymentLine(order) {
   if (order.refundPending) return `Refund of ${formatPrice(order.totalCents)} in progress`;
@@ -39,27 +38,13 @@ export default function OrderPage() {
   const checkout = searchParams.get("checkout");
   const justPlaced = searchParams.get("placed") === "1";
 
-  const [order, setOrder] = useState(null);
-  const [error, setError] = useState(null);
-  const [polls, setPolls] = useState(0);
+  const queryClient = useQueryClient();
+  const { data: order, error, reload: load, updates } = useCustomerOrder(token, {
+    pollWhilePending: checkout === "success",
+  });
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState(null);
-
-  const load = useCallback(
-    () =>
-      api(`/orders/${token}`)
-        .then((data) => {
-          setOrder(data);
-          setError(null);
-        })
-        .catch(setError),
-    [token],
-  );
-
-  useEffect(() => {
-    load();
-  }, [load]);
 
   // Once the order is paid or cancelled, stop reminding about it at checkout.
   useEffect(() => {
@@ -73,23 +58,17 @@ export default function OrderPage() {
     };
   }, [order]);
 
-  // Back from Stripe: the webhook usually lands within seconds; poll briefly.
+  // Back from Stripe: the webhook usually lands within seconds; the query
+  // polls briefly (see useCustomerOrder).
   const waitingForPayment =
-    checkout === "success" && order?.status === "pending_payment" && polls < PAYMENT_POLL_LIMIT;
-  useEffect(() => {
-    if (!waitingForPayment) return;
-    const timer = setTimeout(() => {
-      setPolls((n) => n + 1);
-      load();
-    }, PAYMENT_POLL_MS);
-    return () => clearTimeout(timer);
-  }, [waitingForPayment, polls, load]);
+    checkout === "success" && order?.status === "pending_payment" && updates <= PAYMENT_MAX_POLLS;
 
   async function cancelOrder() {
     setBusy(true);
     setActionError(null);
     try {
-      setOrder(await api(`/orders/${token}/cancel`, { method: "POST" }));
+      const cancelled = await api(`/orders/${token}/cancel`, { method: "POST" });
+      queryClient.setQueryData(queryKeys.order(token), cancelled);
       setConfirmCancel(false);
     } catch (err) {
       setActionError(err.message);
@@ -111,7 +90,7 @@ export default function OrderPage() {
     }
   }
 
-  if (error) {
+  if (error && !order) {
     return (
       <PageShell>
         <h1 className="h3">Order not found</h1>

@@ -9,7 +9,7 @@ import Modal from "react-bootstrap/Modal";
 import Row from "react-bootstrap/Row";
 import Spinner from "react-bootstrap/Spinner";
 import { api } from "../api/client";
-import useApi from "../hooks/useApi";
+import { useAdminOrders } from "../hooks/queries";
 import { formatPrice } from "../utils/formatPrice";
 import { useAuth } from "./auth/authContext";
 
@@ -46,9 +46,7 @@ export default function OrdersPage() {
   const { expire } = useAuth();
   const [params, setParams] = useSearchParams();
   const requestedDate = params.get("date");
-  const { data, loading, error, reload } = useApi(
-    requestedDate ? `/admin/orders?date=${encodeURIComponent(requestedDate)}` : "/admin/orders",
-  );
+  const { data, loading, error, reload, isPlaceholderData } = useAdminOrders(requestedDate);
   const [showAll, setShowAll] = useState(false);
   const [busyId, setBusyId] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -62,7 +60,7 @@ export default function OrdersPage() {
   // The date being asked for wins over the data still on screen, so quick
   // clicks on ‹ › step from the right day.
   const date = requestedDate ?? data?.date;
-  const switching = Boolean(data) && loading && data.date !== date;
+  const switching = isPlaceholderData;
   const setDate = (next) => setParams(next ? { date: next } : {});
 
   const visible = useMemo(

@@ -1,3 +1,4 @@
+import { QueryProvider } from "../test/providers";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -34,11 +35,13 @@ function renderAt(path, { cart, pending } = {}) {
   if (cart) localStorage.setItem("bakery.cart.v1", JSON.stringify(cart));
   if (pending) localStorage.setItem("bakery.pendingOrder.v1", JSON.stringify(pending));
   return render(
-    <MemoryRouter initialEntries={[path]}>
-      <CartProvider>
-        <App />
-      </CartProvider>
-    </MemoryRouter>,
+    <QueryProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <CartProvider>
+          <App />
+        </CartProvider>
+      </MemoryRouter>
+    </QueryProvider>,
   );
 }
 

@@ -1,3 +1,4 @@
+import { QueryProvider } from "../test/providers";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -33,11 +34,13 @@ const options = (overrides = {}) => ({
 function renderAt(path, cart) {
   if (cart) localStorage.setItem("bakery.cart.v1", JSON.stringify(cart));
   return render(
-    <MemoryRouter initialEntries={[path]}>
-      <CartProvider>
-        <App />
-      </CartProvider>
-    </MemoryRouter>,
+    <QueryProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <CartProvider>
+          <App />
+        </CartProvider>
+      </MemoryRouter>
+    </QueryProvider>,
   );
 }
 

@@ -10,7 +10,7 @@ import { api } from "../api/client";
 import CartLines from "../cart/CartLines";
 import { loadPendingOrder, savePendingOrder } from "../cart/pendingOrder";
 import useCartLines from "../cart/useCartLines";
-import useApi from "../hooks/useApi";
+import { useOrderingOptions } from "../hooks/queries";
 import { formatPrice } from "../utils/formatPrice";
 import PageShell from "./PageShell";
 import Turnstile from "./Turnstile";
@@ -33,7 +33,7 @@ export default function CheckoutPage() {
   const navigate = useNavigate();
   const { cart, lines, subtotalCents, requiresPrepayment, loading, error: productsError, reload } =
     useCartLines();
-  const options = useApi("/ordering/options");
+  const options = useOrderingOptions();
 
   const [form, setForm] = useState(EMPTY_FORM);
   const [chosenPayment, setChosenPayment] = useState(null);
@@ -133,6 +133,18 @@ export default function CheckoutPage() {
         <div className="py-5 text-center" role="status">
           <Spinner animation="border" className="mb-3" />
           <p>Taking you to secure payment…</p>
+        </div>
+      </PageShell>
+    );
+  }
+
+  // Wait for current product data before showing prices and payment options.
+  if (loading && cart.count > 0) {
+    return (
+      <PageShell>
+        <div className="py-5 text-center" role="status">
+          <Spinner animation="border" />
+          <span className="visually-hidden">Loading your order…</span>
         </div>
       </PageShell>
     );
