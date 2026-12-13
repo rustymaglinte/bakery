@@ -1,57 +1,42 @@
 .product-title {
-    text-align: center;
-    padding-top: 5rem;
-    font-family: 'Quicksand', sans-serif;
-    font-weight: bold;
+  text-align: center;
+  padding-top: 5rem;
+  font-weight: bold;
 }
 
-.product-container {
-    text-align: center; 
-    margin-top: 1rem;
-    background-color: #EEBA56;
+.product-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 1rem;
+  background-color: #eeba56;
 }
 
-.nav-link {
-    font-family: 'Bebas Neue', sans-serif;
-    font-size: large;
+.product-tab {
+  border: none;
+  background: transparent;
+  padding: 0.75rem 1.25rem;
+  font-family: "Bebas Neue", sans-serif;
+  font-size: 1.25rem;
+  color: rgba(0, 0, 0, 0.65);
+  cursor: pointer;
 }
 
-.product-container .active-link, .rendered-products{
-    background-color: #f3cd84;
-    color: #000;
+.product-tab:hover {
+  color: #000;
 }
 
-.rendered-products {
-    padding-bottom: 5rem;
+.product-tab:focus-visible {
+  outline: 2px solid #a15a36;
+  outline-offset: -2px;
 }
 
-#products .navbar {
-    --bs-navbar-padding-y: 0rem;
+.product-tab.active {
+  background-color: #f3cd84;
+  color: #000;
 }
 
-.rendered-products {
-    opacity: 1;
-    transition: opacity 0.8s ease-in-out; /* Add transition for opacity */
-    display: flex;
-    flex-direction: column;
-    align-items: center;
+.product-panel {
+  background-color: #f3cd84;
+  padding-bottom: 5rem;
 }
-  
-  .transitioning {
-    opacity: 0.7; /* Set opacity to 0 during transition */
-  }
-
-  .back-button {
-    text-align: center;
-    width: auto;
-    font-family: 'Quicksand', sans-serif;
-    background-color: #e0ac4f;
-    border-color: #e0ac4f;
-    color: #000;
-    margin-top: 1rem;
-  }
-
-  .back-button:hover {
-    background-color: #a15a36;
-    border-color: #bb5d2f;
-  }

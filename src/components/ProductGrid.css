@@ -1,0 +1,27 @@
+.product-grid {
+  padding: 2rem 2% 0;
+  animation: product-grid-fade-in 0.5s ease-in-out;
+}
+
+.product-grid-title {
+  font-family: "Great Vibes", cursive;
+  font-size: 2.5rem;
+  font-weight: bold;
+  text-align: center;
+  margin-bottom: 1rem;
+}
+
+@keyframes product-grid-fade-in {
+  from {
+    opacity: 0.4;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .product-grid {
+    animation: none;
+  }
+}

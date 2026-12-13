@@ -1,0 +1,29 @@
+.product-card {
+  transition: transform 0.3s ease;
+}
+
+.product-card:hover {
+  transform: scale(1.05);
+}
+
+.product-card .card-img-top {
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+
+.product-card .card-title {
+  font-size: 1.1rem;
+  font-weight: bold;
+  text-align: center;
+}
+
+.product-card .card-text {
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.product-price {
+  background-color: #fff;
+  font-weight: bold;
+  text-align: center;
+}

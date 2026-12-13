@@ -1,81 +1,52 @@
-import React, { useState, useEffect } from "react";
-import Container from 'react-bootstrap/Container';
-import Nav from 'react-bootstrap/Nav';
-import Navbar from 'react-bootstrap/Navbar';
-
-import "./Products.css"
-
-import Cakes from "./Cakes";
-import Breads from "./Breads";
-import Button from 'react-bootstrap/Button';
-import Cookies from "./Cookies";
-import Pies from "./Pies";
-import Muffins from "./Muffins";
+import { useState } from "react";
+import ProductGrid from "./ProductGrid";
+import useProducts from "../hooks/useProducts";
+import { categories } from "../data/categories";
+import "./Products.css";
 
 const Products = () => {
+  const { products } = useProducts();
+  const [activeKey, setActiveKey] = useState(categories[0].key);
 
-    const [activeSection, setActiveSection] = useState('Cakes');
-    const [transitioning, setTransitioning] = useState(false);
+  const activeCategory = categories.find((c) => c.key === activeKey);
+  const visibleProducts = products.filter((p) => p.category === activeKey);
 
-    useEffect(() => {
-        setTransitioning(true);
-        const transitionTimeout = setTimeout(() => {
-            setTransitioning(false);
-        }, 800); // Should match the transition duration in CSS (0.5s)
-        return () => clearTimeout(transitionTimeout);
-    }, [activeSection]);
+  return (
+    <section id="products">
+      <h2 className="product-title">What we offer..</h2>
 
+      <div className="product-tabs" role="tablist" aria-label="Product categories">
+        {categories.map((c) => (
+          <button
+            key={c.key}
+            id={`tab-${c.key}`}
+            type="button"
+            role="tab"
+            aria-selected={c.key === activeKey}
+            aria-controls="product-panel"
+            className={`product-tab ${c.key === activeKey ? "active" : ""}`}
+            onClick={() => setActiveKey(c.key)}
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
 
-    const renderSection = () => {
-        switch (activeSection) {
-            case 'Cakes':
-                return <Cakes />;
-            case 'Breads':
-                return <Breads />;
-            case 'Cookies':
-                return <Cookies />;
-            case 'Pies':
-                return <Pies />;
-            case 'Muffins':
-                return <Muffins />;
-            default:
-                return null;
-        }
-    };
-
-    return (
-        <div id="products">
-            <h2 className="product-title">What we offer..</h2>
-            <Navbar collapse>
-                <Container fluid className="product-container">
-                    <Navbar.Toggle aria-controls="responsive-navbar-nav" />
-                    <Navbar.Collapse id="responsive-navbar-nav">
-                        <Nav.Link />
-                        <Nav className="me-auto" />
-                        <Nav>
-                            <Nav.Link onClick={() => setActiveSection('Cakes')}
-                                className={activeSection === "Cakes" ? "active-link" : ""}>Cakes</Nav.Link>
-                            <Nav.Link onClick={() => setActiveSection('Breads')}
-                                className={activeSection === "Breads" ? "active-link" : ""}>Breads and Croissants</Nav.Link>
-                            <Nav.Link onClick={() => setActiveSection('Cookies')}
-                                className={activeSection === "Cookies" ? "active-link" : ""}>Cookies</Nav.Link>
-                            <Nav.Link onClick={() => setActiveSection('Pies')}
-                                className={activeSection === "Pies" ? "active-link" : ""}>Pies</Nav.Link>
-                            <Nav.Link onClick={() => setActiveSection('Muffins')}
-                                className={activeSection === "Muffins" ? "active-link" : ""}>Muffins and Cupcakes</Nav.Link>
-
-                        </Nav>
-                        <Nav className="me-auto" />
-                        <Nav.Link />
-                    </Navbar.Collapse>
-                </Container>
-            </Navbar>
-            <div className={`rendered-products ${transitioning ? "transitioning" : ""}`}>
-                {renderSection()}
-                <Button className="back-button" href="#products">Back to products ↗</Button>
-            </div>
-        </div>
-    )
-}
+      <div
+        id="product-panel"
+        role="tabpanel"
+        aria-labelledby={`tab-${activeKey}`}
+        className="product-panel"
+      >
+        {/* key forces a remount so the fade-in animation replays on tab change */}
+        <ProductGrid
+          key={activeKey}
+          title={activeCategory.heading}
+          products={visibleProducts}
+        />
+      </div>
+    </section>
+  );
+};
 
 export default Products;
