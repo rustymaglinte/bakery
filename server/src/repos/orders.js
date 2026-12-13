@@ -1,7 +1,7 @@
 const ORDER_COLUMNS = `
   id, number, token_nonce, status, payment_method, payment_status, customer_name, customer_email,
   customer_phone, notes, pickup_date, pickup_hour, total_cents, stripe_session_id,
-  stripe_payment_intent_id, cancel_reason, created_at, updated_at`;
+  stripe_payment_intent_id, checkout_started_at, cancel_reason, created_at, updated_at`;
 
 export async function insertOrder(db, order) {
   const { rows } = await db.query(
@@ -71,6 +71,23 @@ export async function findOrderByStripeSession(db, sessionId, { lock = false } =
   return rows[0] ?? null;
 }
 
+export async function findOrderById(db, id) {
+  const { rows } = await db.query(`SELECT ${ORDER_COLUMNS} FROM orders WHERE id = $1`, [id]);
+  return rows[0] ?? null;
+}
+
+// Records a new checkout session only if the order still has the session the
+// caller saw, so two concurrent "complete payment" clicks can't overwrite each
+// other's session. Returns true when this caller's session was stored.
+export async function swapCheckoutSession(db, orderId, expectedSessionId, newSessionId) {
+  const { rowCount } = await db.query(
+    `UPDATE orders SET stripe_session_id = $3, checkout_started_at = now(), updated_at = now()
+     WHERE id = $1 AND status = 'pending_payment' AND stripe_session_id IS NOT DISTINCT FROM $2`,
+    [orderId, expectedSessionId, newSessionId],
+  );
+  return rowCount === 1;
+}
+
 export async function lockOrder(db, id) {
   const { rows } = await db.query(`SELECT ${ORDER_COLUMNS} FROM orders WHERE id = $1 FOR UPDATE`, [
     id,
@@ -135,12 +152,24 @@ export async function hasOpenPayAtPickupOrder(db, email, phone, today) {
   return rows.length > 0;
 }
 
+// Orders whose current checkout started more than `olderThanMinutes` ago.
 export async function findStalePendingOrders(db, olderThanMinutes) {
   const { rows } = await db.query(
     `SELECT id, stripe_session_id FROM orders
-     WHERE status = 'pending_payment' AND created_at < now() - make_interval(mins => $1)
+     WHERE status = 'pending_payment'
+       AND COALESCE(checkout_started_at, created_at) < now() - make_interval(mins => $1)
      ORDER BY id LIMIT 50`,
     [olderThanMinutes],
+  );
+  return rows;
+}
+
+// Cancelled orders still holding an online payment.
+export async function findRefundsOwed(db) {
+  const { rows } = await db.query(
+    `SELECT id FROM orders
+     WHERE status = 'cancelled' AND payment_method = 'online' AND payment_status = 'paid'
+     ORDER BY id LIMIT 50`,
   );
   return rows;
 }

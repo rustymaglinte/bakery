@@ -16,13 +16,11 @@ export function stripeWebhookRouter({ payments, orders }) {
       return res.status(400).json({ error: "Invalid signature" });
     }
 
-    const session = event.data?.object;
+    const session = payments.toSession(event.data?.object ?? {});
     switch (event.type) {
       case "checkout.session.completed":
       case "checkout.session.async_payment_succeeded":
-        if (session.payment_status === "paid") {
-          await orders.confirmOnlinePayment(session.id, payments.sessionPaymentIntentId(session));
-        }
+        await orders.recordOnlinePayment(session);
         break;
       case "checkout.session.expired":
       case "checkout.session.async_payment_failed":

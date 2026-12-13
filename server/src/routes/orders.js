@@ -24,7 +24,6 @@ import {
   insertOrder,
   insertOrderItems,
   lockCustomer,
-  updateOrder,
 } from "../repos/orders.js";
 
 const orderSchema = z.object({
@@ -77,6 +76,9 @@ function toCustomerJson(order, items, { now, onlinePayments }) {
       ["pending_payment", "confirmed"].includes(order.status) &&
       isBeforeCutoff(order.pickup_date, now),
     canPay: order.status === "pending_payment" && onlinePayments,
+    // Cancelled while still holding an online payment; the refund is being retried.
+    refundPending:
+      order.status === "cancelled" && order.payment_method === "online" && order.payment_status === "paid",
   };
 }
 
@@ -89,17 +91,29 @@ export function ordersRouter({ pool, config, payments, turnstile, tokens, orders
   const placeLimiter = limiter(config.orderRateLimit, 60 * 60 * 1000, tooMany);
   const lookupLimiter = limiter(120, 15 * 60 * 1000, tooMany);
 
-  async function startCheckout(order) {
-    const items = await getOrderItems(pool, order.id);
-    const token = tokens.tokenFor(order.token_nonce);
-    const session = await payments.createCheckoutSession({
-      order,
-      items,
-      successUrl: `${config.publicUrl}/orders/${token}?checkout=success`,
-      cancelUrl: `${config.publicUrl}/orders/${token}?checkout=cancelled`,
-    });
-    await updateOrder(pool, order.id, { stripeSessionId: session.id });
-    return session.url;
+  async function checkoutUrlOr502(order) {
+    try {
+      return await orders.checkoutUrlFor(order);
+    } catch (err) {
+      if (err instanceof HttpError) throw err;
+      console.error(`[payments] Starting checkout for order ${order.number} failed: ${err.message}`);
+      throw new HttpError(502, "We couldn't start the online payment. Please try again.");
+    }
+  }
+
+  // Response for a submission whose order already exists: the order link, and
+  // for an unpaid online order a way to (re)start the payment.
+  async function replayResponse(order) {
+    const response = {
+      number: order.number,
+      status: order.status,
+      managePath: orders.managePath(order),
+      duplicate: true,
+    };
+    if (order.status === "pending_payment" && payments) {
+      response.checkoutUrl = await checkoutUrlOr502(order);
+    }
+    return response;
   }
 
   async function findByToken(token) {
@@ -124,9 +138,10 @@ export function ordersRouter({ pool, config, payments, turnstile, tokens, orders
     const input = orderSchema.parse(req.body ?? {});
     const now = clock();
 
-    // A retried submission returns the order created the first time.
+    // A retried submission (double click, lost response, failed payment start)
+    // continues with the order created the first time.
     const existing = await findOrderByIdempotencyKey(pool, input.idempotencyKey);
-    if (existing) return res.json({ number: existing.number, status: existing.status, duplicate: true });
+    if (existing) return res.json(await replayResponse(existing));
 
     const human = await turnstile.verify(input.turnstileToken, req.ip);
     if (!human.ok) {
@@ -207,10 +222,10 @@ export function ordersRouter({ pool, config, payments, turnstile, tokens, orders
         return { token: issued.token, order: created };
       });
     } catch (err) {
-      // Two identical submissions raced; return the one that won.
+      // Two identical submissions raced; continue with the one that won.
       if (err.constraint === "orders_idempotency_key_key") {
         const winner = await findOrderByIdempotencyKey(pool, input.idempotencyKey);
-        return res.json({ number: winner.number, status: winner.status, duplicate: true });
+        return res.json(await replayResponse(winner));
       }
       throw err;
     }
@@ -218,13 +233,9 @@ export function ordersRouter({ pool, config, payments, turnstile, tokens, orders
 
     const response = { number: order.number, status: order.status, managePath: `/orders/${token}` };
     if (order.payment_method === "online") {
-      try {
-        response.checkoutUrl = await startCheckout(order);
-      } catch (err) {
-        console.error(`Stripe checkout for order ${order.number} failed:`, err.message);
-        await updateOrder(pool, order.id, { status: "cancelled", cancelReason: "checkout_failed" });
-        throw new HttpError(502, "We couldn't start the online payment. Please try again.");
-      }
+      // If this fails the order stays "awaiting payment"; submitting again with
+      // the same key retries the payment (see replayResponse).
+      response.checkoutUrl = await checkoutUrlOr502(order);
     }
     return res.status(201).json(response);
   });
@@ -249,18 +260,7 @@ export function ordersRouter({ pool, config, payments, turnstile, tokens, orders
   router.post("/orders/:token/checkout", lookupLimiter, async (req, res) => {
     const order = await findByToken(req.params.token);
     if (!order) throw notFound("Order");
-    if (order.status !== "pending_payment" || !payments) {
-      throw new HttpError(409, "This order doesn't need payment");
-    }
-    if (order.stripe_session_id) {
-      const session = await payments.retrieveSession(order.stripe_session_id);
-      if (session.status === "open") return res.json({ checkoutUrl: session.url });
-      if (session.paymentStatus === "paid") {
-        await orders.confirmOnlinePayment(order.stripe_session_id, session.paymentIntentId);
-        throw new HttpError(409, "This order is already paid");
-      }
-    }
-    res.json({ checkoutUrl: await startCheckout(order) });
+    res.json({ checkoutUrl: await checkoutUrlOr502(order) });
   });
 
   return router;

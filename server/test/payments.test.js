@@ -28,7 +28,7 @@ function fakeStripe() {
           create: vi.fn(async (params) => {
             if (fake.failCreate) throw new Error("Stripe is down");
             const id = `cs_test_${++count}`;
-            const session = { id, url: `https://checkout.stripe.test/${id}`, status: "open", payment_status: "unpaid", payment_intent: null, params };
+            const session = { id, url: `https://checkout.stripe.test/${id}`, status: "open", payment_status: "unpaid", payment_intent: null, metadata: params.metadata, params };
             sessions.set(id, session);
             return session;
           }),
@@ -44,6 +44,7 @@ function fakeStripe() {
       },
       refunds: {
         create: vi.fn(async (params, options) => {
+          if (fake.refundError) throw fake.refundError;
           refunds.push({ ...params, ...options });
           return { id: `re_${refunds.length}` };
         }),
@@ -72,6 +73,7 @@ beforeAll(async () => {
 afterAll(() => ctx.close());
 beforeEach(async () => {
   stripe.failCreate = false;
+  stripe.refundError = null;
   stripe.refunds.length = 0;
   await ctx.pool.query("DELETE FROM orders; DELETE FROM email_outbox;");
 });
@@ -127,12 +129,39 @@ describe("online checkout", () => {
     expect(await emails()).toEqual([]); // nothing until payment succeeds
   });
 
-  it("cancels the order and reports an error if Stripe is unavailable", async () => {
+  it("only offers card payment (no delayed bank methods)", async () => {
+    await placeOnline();
+    expect(stripe.sessions.get(await sessionIdOf()).params.payment_method_types).toEqual(["card"]);
+  });
+
+  it("keeps the order and lets the same submission retry when Stripe fails", async () => {
     stripe.failCreate = true;
     vi.spyOn(console, "error").mockImplementationOnce(() => {});
-    const res = await placeOnline();
-    expect(res.status).toBe(502);
-    expect(await orderRow()).toMatchObject({ status: "cancelled", cancel_reason: "checkout_failed" });
+    const key = randomUUID();
+    const first = await placeOnline({ idempotencyKey: key });
+    expect(first.status).toBe(502);
+    expect(await orderRow()).toMatchObject({ status: "pending_payment", stripe_session_id: null });
+
+    stripe.failCreate = false;
+    const retry = await placeOnline({ idempotencyKey: key });
+    expect(retry.status).toBe(200);
+    expect(retry.body).toMatchObject({
+      duplicate: true,
+      status: "pending_payment",
+      managePath: expect.stringMatching(/^\/orders\//),
+      checkoutUrl: `https://checkout.stripe.test/${await sessionIdOf()}`,
+    });
+    const { rows } = await ctx.pool.query("SELECT count(*)::int AS n FROM orders");
+    expect(rows[0].n).toBe(1);
+  });
+
+  it("returns the same checkout when the first response was lost", async () => {
+    const key = randomUUID();
+    const first = await placeOnline({ idempotencyKey: key });
+    const created = stripe.client.checkout.sessions.create.mock.calls.length;
+    const retry = await placeOnline({ idempotencyKey: key });
+    expect(retry.body).toMatchObject({ checkoutUrl: first.body.checkoutUrl, managePath: first.body.managePath });
+    expect(stripe.client.checkout.sessions.create.mock.calls.length).toBe(created);
   });
 });
 
@@ -239,7 +268,10 @@ describe("payment reconciliation (missed webhooks)", () => {
       orders: ctx.app.locals.orders,
       log: { error: () => {} },
     });
-  const age = () => ctx.pool.query("UPDATE orders SET created_at = now() - interval '1 hour'");
+  const age = () =>
+    ctx.pool.query(
+      "UPDATE orders SET created_at = now() - interval '1 hour', checkout_started_at = now() - interval '1 hour'",
+    );
 
   it("confirms stale orders that were actually paid", async () => {
     await placeOnline();
@@ -259,9 +291,122 @@ describe("payment reconciliation (missed webhooks)", () => {
     expect(await orderRow()).toMatchObject({ status: "cancelled", cancel_reason: "payment_not_completed" });
   });
 
+  it("judges age by when the current checkout started, not the order", async () => {
+    await placeOnline();
+    await ctx.pool.query("UPDATE orders SET created_at = now() - interval '2 hours'");
+    await reconciler().runOnce();
+    expect((await orderRow()).status).toBe("pending_payment");
+  });
+
+  it("leaves a completed checkout whose payment is still processing alone", async () => {
+    await placeOnline();
+    Object.assign(stripe.sessions.get(await sessionIdOf()), { status: "complete", payment_status: "unpaid" });
+    await age();
+    await reconciler().runOnce();
+    expect((await orderRow()).status).toBe("pending_payment");
+  });
+
+  it("retries refunds that failed earlier", async () => {
+    const res = await placeOnline();
+    const id = await sessionIdOf();
+    stripe.pay(id);
+    await webhook("checkout.session.completed", { id, payment_status: "paid", payment_intent: `pi_${id}`, metadata: {} });
+    await ctx.pool.query("DELETE FROM email_outbox");
+
+    stripe.refundError = new Error("Stripe timeout");
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    const cancel = await request(ctx.app).post(`/api/orders/${tokenOf(res)}/cancel`);
+    errorLog.mockRestore();
+    expect(cancel.body).toMatchObject({ status: "cancelled", paymentStatus: "paid", refundPending: true });
+    expect(await emails()).toEqual([]);
+
+    stripe.refundError = null;
+    await reconciler().runOnce();
+    expect(await orderRow()).toMatchObject({ status: "cancelled", payment_status: "refunded" });
+    expect((await emails()).map((e) => e.subject)).toEqual([expect.stringMatching(/cancelled$/)]);
+  });
+
   it("leaves recent checkouts alone", async () => {
     await placeOnline();
     await reconciler().runOnce();
     expect((await orderRow()).status).toBe("pending_payment");
+  });
+});
+
+describe("resumed checkouts", () => {
+  const expire = (id) => Object.assign(stripe.sessions.get(id), { status: "expired" });
+
+  it("won't start a second checkout while a payment is processing", async () => {
+    const res = await placeOnline();
+    Object.assign(stripe.sessions.get(await sessionIdOf()), { status: "complete", payment_status: "unpaid" });
+    const resume = await request(ctx.app).post(`/api/orders/${tokenOf(res)}/checkout`);
+    expect(resume.status).toBe(409);
+    expect(resume.body.error).toMatch(/still being processed/);
+  });
+
+  it("keeps a single checkout when resumed several times at once", async () => {
+    const res = await placeOnline();
+    expire(await sessionIdOf());
+    const results = await Promise.all(
+      [1, 2, 3].map(() => request(ctx.app).post(`/api/orders/${tokenOf(res)}/checkout`)),
+    );
+    const stored = await sessionIdOf();
+    expect(results.map((r) => r.body.checkoutUrl)).toEqual(Array(3).fill(`https://checkout.stripe.test/${stored}`));
+    const orderId = String((await orderRow()).id);
+    const open = [...stripe.sessions.values()].filter(
+      (s) => s.status === "open" && s.metadata.orderId === orderId,
+    );
+    expect(open.map((s) => s.id)).toEqual([stored]);
+  });
+
+  it("credits a payment made on an older checkout of the order", async () => {
+    const res = await placeOnline();
+    const old = await sessionIdOf();
+    expire(old);
+    await request(ctx.app).post(`/api/orders/${tokenOf(res)}/checkout`);
+    expect(await sessionIdOf()).not.toBe(old);
+
+    // The old session's payment went through after all
+    Object.assign(stripe.sessions.get(old), { status: "complete", payment_status: "paid", payment_intent: `pi_${old}` });
+    await webhook("checkout.session.completed", stripe.sessions.get(old));
+    expect(await orderRow()).toMatchObject({ status: "confirmed", payment_status: "paid", stripe_payment_intent_id: `pi_${old}` });
+  });
+
+  it("refunds a second payment for an order that is already paid", async () => {
+    const res = await placeOnline();
+    const old = await sessionIdOf();
+    expire(old);
+    await request(ctx.app).post(`/api/orders/${tokenOf(res)}/checkout`);
+    const current = await sessionIdOf();
+
+    stripe.pay(current);
+    await webhook("checkout.session.completed", stripe.sessions.get(current));
+    Object.assign(stripe.sessions.get(old), { status: "complete", payment_status: "paid", payment_intent: `pi_${old}` });
+    await webhook("checkout.session.completed", stripe.sessions.get(old));
+
+    expect(await orderRow()).toMatchObject({ status: "confirmed", stripe_payment_intent_id: `pi_${current}` });
+    expect(stripe.refunds).toEqual([{ payment_intent: `pi_${old}`, idempotencyKey: `refund-extra-pi_${old}` }]);
+    expect(await emails()).toHaveLength(1);
+  });
+
+  it("ignores the expiry of a checkout that was replaced", async () => {
+    const res = await placeOnline();
+    const old = await sessionIdOf();
+    expire(old);
+    await request(ctx.app).post(`/api/orders/${tokenOf(res)}/checkout`);
+    await webhook("checkout.session.expired", { id: old, payment_status: "unpaid", metadata: {} });
+    expect((await orderRow()).status).toBe("pending_payment");
+  });
+});
+
+describe("Stripe adapter", () => {
+  it("treats an already-refunded payment as refunded", async () => {
+    const client = {
+      refunds: {
+        create: vi.fn().mockRejectedValue(Object.assign(new Error("already refunded"), { code: "charge_already_refunded" })),
+      },
+    };
+    const payments = createStripePayments({ webhookSecret: WEBHOOK_SECRET, stripe: client });
+    await expect(payments.refund({ paymentIntentId: "pi_1", idempotencyKey: "k" })).resolves.toBeUndefined();
   });
 });

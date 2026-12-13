@@ -50,7 +50,7 @@ const server = app.listen(config.port, () => {
 function shutdown(signal) {
   console.log(`${signal} received, shutting down`);
   server.close(async () => {
-    reconciler?.stop();
+    await reconciler?.stop();
     await emailWorker.stop();
     await pool.end();
     process.exit(0);

@@ -113,8 +113,11 @@ describe("placing a pay-at-pickup order", () => {
     const first = await place(body);
     const again = await place(body);
     expect(again.status).toBe(200);
-    expect(again.body).toMatchObject({ number: first.body.number, duplicate: true });
-    expect(again.body).not.toHaveProperty("managePath");
+    expect(again.body).toMatchObject({
+      number: first.body.number,
+      duplicate: true,
+      managePath: first.body.managePath,
+    });
 
     const [a, b] = await Promise.all([place({ ...body, idempotencyKey: randomUUID() }), place(body)]);
     expect([a.status, b.status].sort()).toEqual([200, 400]); // second order blocked by pay-at-pickup limit
