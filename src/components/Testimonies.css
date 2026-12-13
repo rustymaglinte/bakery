@@ -1,46 +1,45 @@
 #testimonies {
-    font-family: 'Quicksand', sans-serif;
-    text-align: center;
-    padding-top: 5rem;
-    background-color: #e0ac4f;
+  text-align: center;
+  padding-top: 5rem;
+  background-color: #e0ac4f;
 }
 
 #testimonies h2 {
-    font-weight: bold;
+  font-weight: bold;
 }
-
 
 .customer {
-    margin-bottom: 5rem;
+  margin-bottom: 5rem;
 }
 
-.customer h5 {
-    font-weight: bold;
+.customer-name {
+  font-size: 1.25rem;
+  font-weight: bold;
+  margin-bottom: 0;
 }
 
 .customer img {
-    height: 6rem;
-    border-radius: 100%;
-    margin-bottom: 1%;
-    border: 1px solid #bb5d2f;
+  height: 6rem;
+  border-radius: 100%;
+  margin-bottom: 1%;
+  border: 1px solid #bb5d2f;
 }
 
 .test-container {
-    margin: 0 2% 0 2%;
-    height: 25vh;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+  margin: 0 10%;
+  min-height: 25vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.test-container h5 {
-    font-weight: bold;
+.test-quote {
+  font-size: 1.5rem;
+  font-style: italic;
+  margin: 0;
 }
 
-.test-container h3 {
-    font-style: italic;
-}
-
-.carousel-control-prev-icon, .carousel-control-next-icon {
-    background-color: #000;
+#testimonies .carousel-control-prev-icon,
+#testimonies .carousel-control-next-icon {
+  background-color: #000;
 }
