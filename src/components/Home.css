@@ -26,6 +26,7 @@
     top: 30%
 }
 
-.carousel-caption h1 {
-    font-size: 500%;
+.hero-caption {
+    font-size: clamp(3rem, 10vw, 5rem);
+    margin: 0;
 }
