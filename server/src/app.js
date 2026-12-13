@@ -15,6 +15,7 @@ import { createOrderService } from "./ordering/service.js";
 import { ordersRouter } from "./routes/orders.js";
 import { stripeWebhookRouter } from "./routes/stripeWebhook.js";
 import { adminOrdersRouter } from "./routes/adminOrders.js";
+import { createRequireAdmin } from "./middleware/requireAdmin.js";
 
 // `payments` is the Stripe adapter (null disables online payment); `turnstile`
 // and `clock` can be replaced in tests.
@@ -22,12 +23,15 @@ export function createApp({
   config,
   pool,
   payments = null,
-  turnstile = createTurnstileVerifier(config.turnstileSecretKey),
+  turnstile = createTurnstileVerifier(config.turnstileSecretKey, {
+    expectedHostname: new URL(config.publicUrl).hostname,
+  }),
   clock = () => new Date(),
 }) {
   const app = express();
   const tokens = createTokenService(config.sessionSecret);
   const orders = createOrderService({ pool, payments, config, tokens, clock });
+  const requireAdmin = createRequireAdmin({ pool, clock });
 
   if (config.trustProxy) {
     app.set("trust proxy", config.trustProxy);
@@ -66,14 +70,16 @@ export function createApp({
   app.use(express.json({ limit: "100kb" }));
 
   const api = express.Router();
+  // Before the session middleware, so a database outage reports 503 even for
+  // requests that carry a session cookie.
+  api.use("/health", healthRouter({ pool }));
   api.use(sameOrigin);
   api.use(createSessionMiddleware({ config, pool }));
-  api.use("/health", healthRouter({ pool }));
-  api.use("/auth", authRouter({ config, pool }));
+  api.use("/auth", authRouter({ config, pool, requireAdmin, clock }));
   api.use("/categories", categoriesRouter({ pool }));
-  api.use("/products", productsRouter({ pool }));
+  api.use("/products", productsRouter({ pool, requireAdmin }));
   api.use(ordersRouter({ pool, config, payments, turnstile, tokens, orders, clock }));
-  api.use("/admin/orders", adminOrdersRouter({ pool, orders, clock }));
+  api.use("/admin/orders", adminOrdersRouter({ pool, orders, clock, requireAdmin }));
   api.use((req, res) => res.status(404).json({ error: "Not found" }));
   app.use("/api", api);
 

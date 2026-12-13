@@ -16,7 +16,7 @@ const loginSchema = z.object({
   password: z.string({ error: "Password is required" }).min(1, "Password is required").max(200),
 });
 
-export function authRouter({ config, pool }) {
+export function authRouter({ config, pool, requireAdmin, clock = () => new Date() }) {
   const router = Router();
 
   // Brute-force protection: failed attempts per IP in a 15-minute window.
@@ -43,6 +43,7 @@ export function authRouter({ config, pool }) {
     // New session ID on login prevents session fixation.
     await regenerateSession(req);
     req.session.adminId = admin.id;
+    req.session.loginAt = clock().getTime();
     await saveSession(req);
     res.json({ email: admin.email });
   });
@@ -53,15 +54,8 @@ export function authRouter({ config, pool }) {
     res.status(204).end();
   });
 
-  router.get("/me", async (req, res) => {
-    const adminId = req.session?.adminId;
-    if (!adminId) throw new HttpError(401, "Not signed in");
-    const { rows } = await pool.query("SELECT email FROM admins WHERE id = $1", [adminId]);
-    if (!rows[0]) {
-      await destroySession(req);
-      throw new HttpError(401, "Not signed in");
-    }
-    res.json({ email: rows[0].email });
+  router.get("/me", requireAdmin, (req, res) => {
+    res.json({ email: req.admin.email });
   });
 
   return router;

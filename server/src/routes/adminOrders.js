@@ -1,7 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
 import { HttpError, notFound } from "../lib/httpError.js";
-import { requireAdmin } from "../middleware/requireAdmin.js";
 import { ORDERING, addDays, bakeryNow, formatPickupDate, formatWindow, isValidDateString } from "../ordering/schedule.js";
 import { countOpenOrdersByDate, getItemsForOrders, listOrdersForDate } from "../repos/orders.js";
 
@@ -37,7 +36,7 @@ function toAdminJson(order, items) {
   };
 }
 
-export function adminOrdersRouter({ pool, orders, clock }) {
+export function adminOrdersRouter({ pool, orders, clock, requireAdmin }) {
   const router = Router();
   router.use(requireAdmin);
 

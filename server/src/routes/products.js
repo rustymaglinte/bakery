@@ -4,7 +4,6 @@ import { HttpError, notFound } from "../lib/httpError.js";
 import { imageUpload, processProductImage } from "../lib/images.js";
 import { withTransaction } from "../db/transaction.js";
 import { deleteImage, insertImage } from "../repos/images.js";
-import { requireAdmin } from "../middleware/requireAdmin.js";
 import { getCategoryIdByKey } from "../repos/categories.js";
 import {
   insertProduct,
@@ -66,17 +65,17 @@ async function resolveCategoryId(pool, key) {
 
 const adminJson = (row) => toProductJson(row, { includeAdminFields: true });
 
-export function productsRouter({ pool }) {
+export function productsRouter({ pool, requireAdmin }) {
   const router = Router();
 
   // Public: products on sale. Admins can add ?include=removed to see everything.
-  router.get("/", async (req, res) => {
-    if (req.query.include === "removed") {
-      if (!req.session?.adminId) throw new HttpError(401, "Authentication required");
-      return res.json((await listAllProducts(pool)).map(adminJson));
-    }
+  router.get("/", async (req, res, next) => {
+    if (req.query.include === "removed") return next();
     const rows = await listVisibleProducts(pool);
     return res.json(rows.map((row) => toProductJson(row)));
+  });
+  router.get("/", requireAdmin, async (req, res) => {
+    res.json((await listAllProducts(pool)).map(adminJson));
   });
 
   router.post("/", requireAdmin, imageUpload, async (req, res) => {
