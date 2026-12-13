@@ -9,7 +9,6 @@ const schema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
   SESSION_SECRET: z.string().min(32, "SESSION_SECRET must be at least 32 characters"),
-  UPLOAD_DIR: z.string().default(path.join(serverRoot, "uploads")),
   // Path to the built client (client/dist). When set, Express serves the SPA.
   CLIENT_DIST: z.string().optional(),
   // Number of reverse proxies in front of the app (e.g. "1"); needed for
@@ -34,7 +33,6 @@ export function loadConfig(env = process.env) {
     port: c.PORT,
     databaseUrl: c.DATABASE_URL,
     sessionSecret: c.SESSION_SECRET,
-    uploadDir: path.resolve(c.UPLOAD_DIR),
     clientDist: c.CLIENT_DIST ? path.resolve(c.CLIENT_DIST) : null,
     trustProxy: c.TRUST_PROXY,
     cookieSecure: c.COOKIE_SECURE ? c.COOKIE_SECURE === "true" : c.NODE_ENV === "production",

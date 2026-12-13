@@ -1,14 +1,16 @@
 import { Router } from "express";
 import { z } from "zod";
 import { HttpError, notFound } from "../lib/httpError.js";
-import { deleteImage, imageUpload, saveProductImage } from "../lib/images.js";
+import { imageUpload, processProductImage } from "../lib/images.js";
+import { withTransaction } from "../db/transaction.js";
+import { deleteImage, insertImage } from "../repos/images.js";
 import { requireAdmin } from "../middleware/requireAdmin.js";
 import { getCategoryIdByKey } from "../repos/categories.js";
 import {
-  getProduct,
   insertProduct,
   listAllProducts,
   listVisibleProducts,
+  lockProduct,
   removeProduct,
   restoreProduct,
   toProductJson,
@@ -55,7 +57,7 @@ async function resolveCategoryId(pool, key) {
 
 const adminJson = (row) => toProductJson(row, { includeAdminFields: true });
 
-export function productsRouter({ config, pool }) {
+export function productsRouter({ pool }) {
   const router = Router();
 
   // Public: products on sale. Admins can add ?include=removed to see everything.
@@ -74,46 +76,45 @@ export function productsRouter({ config, pool }) {
     if (!req.file) {
       throw new HttpError(400, "Validation failed", { image: "An image is required" });
     }
+    // CPU-heavy image work happens before the transaction opens.
+    const image = await processProductImage(req.file.buffer);
 
-    const imageFile = await saveProductImage(req.file.buffer, config.uploadDir);
-    try {
-      const row = await insertProduct(pool, {
+    // Photo and product are saved together, or not at all.
+    const row = await withTransaction(pool, async (tx) => {
+      const imageId = await insertImage(tx, image);
+      return insertProduct(tx, {
         categoryId,
         name: data.name,
         description: data.description,
         priceCents: data.price,
-        imageFile,
+        imageId,
       });
-      res.status(201).json(adminJson(row));
-    } catch (err) {
-      await deleteImage(config.uploadDir, imageFile);
-      throw err;
-    }
+    });
+    res.status(201).json(adminJson(row));
   });
 
   router.patch("/:id", requireAdmin, imageUpload, async (req, res) => {
     const id = parseId(req.params.id);
     const data = updateSchema.parse(req.body ?? {});
-    const existing = await getProduct(pool, id);
-    if (!existing) throw notFound("Product");
+    const categoryId = data.category ? await resolveCategoryId(pool, data.category) : undefined;
+    const image = req.file ? await processProductImage(req.file.buffer) : null;
 
-    const changes = {
-      name: data.name,
-      description: data.description,
-      priceCents: data.price,
-      categoryId: data.category ? await resolveCategoryId(pool, data.category) : undefined,
-    };
-    if (req.file) changes.imageFile = await saveProductImage(req.file.buffer, config.uploadDir);
+    const row = await withTransaction(pool, async (tx) => {
+      const current = await lockProduct(tx, id);
+      if (!current) throw notFound("Product");
 
-    let row;
-    try {
-      row = await updateProduct(pool, id, changes);
-    } catch (err) {
-      if (changes.imageFile) await deleteImage(config.uploadDir, changes.imageFile);
-      throw err;
-    }
-    // The old image is no longer referenced once the new one is saved.
-    if (changes.imageFile) await deleteImage(config.uploadDir, existing.image_file);
+      const changes = {
+        name: data.name,
+        description: data.description,
+        priceCents: data.price,
+        categoryId,
+      };
+      if (image) changes.imageId = await insertImage(tx, image);
+      const updated = await updateProduct(tx, id, changes);
+      // The old photo is no longer referenced; it goes in the same transaction.
+      if (image) await deleteImage(tx, current.image_id);
+      return updated;
+    });
     res.json(adminJson(row));
   });
 

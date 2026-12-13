@@ -10,7 +10,7 @@ export default defineConfig({
   server: {
     proxy: {
       "/api": apiTarget,
-      "/uploads": apiTarget,
+      "/images": apiTarget,
     },
   },
 });

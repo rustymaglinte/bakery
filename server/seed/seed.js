@@ -1,20 +1,20 @@
 // Prepares a database for use. Safe to run repeatedly:
 //   1. runs pending migrations
 //   2. inserts or updates the product categories
-//   3. inserts the starter inventory (only if there are no products yet)
+//   3. inserts the starter inventory and photos (only if there are no products yet)
 //   4. creates or updates the single admin account from ADMIN_EMAIL/ADMIN_PASSWORD
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createPool } from "../src/db/pool.js";
 import { migrate } from "../src/db/migrate.js";
-import { serverRoot } from "../src/config.js";
+import { insertImage } from "../src/repos/images.js";
 import { hashPassword, MIN_PASSWORD_LENGTH } from "../src/lib/passwords.js";
 import { seedCategories, seedProducts } from "./data.js";
 
 const seedImagesDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "images");
 
-export async function seed({ databaseUrl, uploadDir, adminEmail, adminPassword, log = console.log }) {
+export async function seed({ databaseUrl, adminEmail, adminPassword, log = console.log }) {
   await migrate(databaseUrl, { log: () => {} });
   const pool = createPool(databaseUrl);
   const client = await pool.connect();
@@ -31,27 +31,15 @@ export async function seed({ databaseUrl, uploadDir, adminEmail, adminPassword, 
     }
     log(`Categories: ${seedCategories.length} ensured`);
 
-    // Starter images are copied whenever they're missing (e.g. a fresh uploads
-    // volume), so seeded products never point at absent files.
-    await fs.mkdir(uploadDir, { recursive: true });
-    let copied = 0;
-    for (const p of seedProducts) {
-      const target = path.join(uploadDir, p.image);
-      const exists = await fs.access(target).then(() => true, () => false);
-      if (!exists) {
-        await fs.copyFile(path.join(seedImagesDir, p.image), target);
-        copied++;
-      }
-    }
-    if (copied) log(`Images: copied ${copied} starter images to ${uploadDir}`);
-
     const { rows } = await client.query("SELECT count(*)::int AS n FROM products");
     if (rows[0].n === 0) {
       for (const p of seedProducts) {
+        const data = await fs.readFile(path.join(seedImagesDir, p.image));
+        const imageId = await insertImage(client, { data, contentType: "image/webp" });
         await client.query(
-          `INSERT INTO products (category_id, name, description, price_cents, image_file)
+          `INSERT INTO products (category_id, name, description, price_cents, image_id)
            VALUES ((SELECT id FROM categories WHERE key = $1), $2, $3, $4, $5)`,
-          [p.category, p.name, p.description, p.priceCents, p.image],
+          [p.category, p.name, p.description, p.priceCents, imageId],
         );
       }
       log(`Products: inserted ${seedProducts.length} starter products`);
@@ -92,14 +80,13 @@ export async function seed({ databaseUrl, uploadDir, adminEmail, adminPassword, 
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const { DATABASE_URL, UPLOAD_DIR, ADMIN_EMAIL, ADMIN_PASSWORD } = process.env;
+  const { DATABASE_URL, ADMIN_EMAIL, ADMIN_PASSWORD } = process.env;
   if (!DATABASE_URL) {
     console.error("DATABASE_URL is required");
     process.exit(1);
   }
   seed({
     databaseUrl: DATABASE_URL,
-    uploadDir: path.resolve(UPLOAD_DIR ?? path.join(serverRoot, "uploads")),
     adminEmail: ADMIN_EMAIL,
     adminPassword: ADMIN_PASSWORD,
   })

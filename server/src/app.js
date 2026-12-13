@@ -7,6 +7,7 @@ import { healthRouter } from "./routes/health.js";
 import { categoriesRouter } from "./routes/categories.js";
 import { productsRouter } from "./routes/products.js";
 import { authRouter } from "./routes/auth.js";
+import { imagesRouter } from "./routes/images.js";
 import { createSessionMiddleware } from "./lib/session.js";
 
 export function createApp({ config, pool }) {
@@ -43,16 +44,12 @@ export function createApp({ config, pool }) {
   api.use("/health", healthRouter({ pool }));
   api.use("/auth", authRouter({ config, pool }));
   api.use("/categories", categoriesRouter({ pool }));
-  api.use("/products", productsRouter({ config, pool }));
+  api.use("/products", productsRouter({ pool }));
   api.use((req, res) => res.status(404).json({ error: "Not found" }));
   app.use("/api", api);
 
-  // Product images. File names are random and never reused, so they can be
-  // cached indefinitely.
-  app.use(
-    "/uploads",
-    express.static(config.uploadDir, { immutable: true, maxAge: "1y", fallthrough: false }),
-  );
+  // Product photos, stored in PostgreSQL.
+  app.use("/images", imagesRouter({ pool }));
 
   if (config.clientDist) serveClient(app, config.clientDist);
 

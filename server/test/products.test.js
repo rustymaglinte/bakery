@@ -1,6 +1,4 @@
-import fs from "node:fs/promises";
-import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import sharp from "sharp";
 import { loginAgent, setupTestApp } from "./helpers.js";
@@ -20,7 +18,14 @@ beforeAll(async () => {
 });
 afterAll(() => ctx.close());
 
-const uploadFiles = () => fs.readdir(ctx.uploadDir);
+// Every stored photo must belong to exactly one product (no orphans).
+async function imageStats() {
+  const { rows } = await ctx.pool.query(
+    `SELECT (SELECT count(*) FROM product_images)::int AS images,
+            (SELECT count(*) FROM products)::int AS products`,
+  );
+  return rows[0];
+}
 
 function createProduct(agent, fields, image = png, filename = "photo.png") {
   const req = agent.post("/api/products");
@@ -47,7 +52,7 @@ describe("public product API", () => {
       name: expect.any(String),
       description: expect.any(String),
       priceCents: expect.any(Number),
-      imageUrl: expect.stringMatching(/^\/uploads\/.+\.webp$/),
+      imageUrl: expect.stringMatching(/^\/images\/[0-9a-f-]{36}$/),
     });
   });
 
@@ -69,10 +74,10 @@ describe("admin endpoints require login", () => {
     ["delete", "/api/products/1"],
     ["post", "/api/products/1/restore"],
   ])("%s %s -> 401", async (method, url) => {
-    const before = await uploadFiles();
+    const before = await imageStats();
     const res = await request(ctx.app)[method](url);
     expect(res.status).toBe(401);
-    expect(await uploadFiles()).toEqual(before);
+    expect(await imageStats()).toEqual(before);
   });
 });
 
@@ -87,13 +92,12 @@ describe("creating products", () => {
       removedAt: null,
     });
 
-    const file = path.join(ctx.uploadDir, path.basename(res.body.imageUrl));
-    const meta = await sharp(file).metadata();
+    const img = await request(ctx.app).get(res.body.imageUrl).buffer(true);
+    expect(img.status).toBe(200);
+    expect(img.headers["content-type"]).toBe("image/webp");
+    const meta = await sharp(img.body).metadata();
     expect(meta.format).toBe("webp");
     expect(meta.width).toBe(1600);
-
-    const img = await request(ctx.app).get(res.body.imageUrl);
-    expect(img.status).toBe(200);
 
     const pub = await request(ctx.app).get("/api/products");
     expect(pub.body.some((p) => p.id === res.body.id)).toBe(true);
@@ -124,11 +128,11 @@ describe("creating products", () => {
   });
 
   it("rejects a non-image file even when it claims to be a PNG", async () => {
-    const before = await uploadFiles();
+    const before = await imageStats();
     const res = await createProduct(admin, valid, Buffer.from("not really a png"));
     expect(res.status).toBe(400);
     expect(res.body.fields.image).toBeDefined();
-    expect(await uploadFiles()).toEqual(before);
+    expect(await imageStats()).toEqual(before);
   });
 
   it("rejects disallowed file types", async () => {
@@ -159,9 +163,9 @@ describe("editing products", () => {
     await admin.patch("/api/products/1").field("category", "cakes");
   });
 
-  it("replaces the image and deletes the old file", async () => {
+  it("replaces the image and deletes the old one in the same save", async () => {
     const before = (await admin.get("/api/products?include=removed")).body.find((p) => p.id === 2);
-    const oldFile = path.basename(before.imageUrl);
+    const statsBefore = await imageStats();
 
     const res = await admin
       .patch("/api/products/2")
@@ -169,9 +173,42 @@ describe("editing products", () => {
     expect(res.status).toBe(200);
     expect(res.body.imageUrl).not.toBe(before.imageUrl);
 
-    const files = await uploadFiles();
-    expect(files).not.toContain(oldFile);
-    expect(files).toContain(path.basename(res.body.imageUrl));
+    expect((await request(ctx.app).get(res.body.imageUrl)).status).toBe(200);
+    expect((await request(ctx.app).get(before.imageUrl)).status).toBe(404);
+    expect(await imageStats()).toEqual(statsBefore);
+  });
+
+  it("keeps product and photo unchanged when an edit fails", async () => {
+    const before = (await admin.get("/api/products?include=removed")).body.find((p) => p.id === 5);
+    const statsBefore = await imageStats();
+    // Valid input that the database rejects mid-save: a temporary constraint
+    // makes the product UPDATE fail after the new photo row was inserted.
+    await ctx.pool.query("ALTER TABLE products ADD CONSTRAINT test_block CHECK (price_cents <> 1234)");
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const res = await admin
+        .patch("/api/products/5")
+        .field("price", "12.34")
+        .attach("image", png, { filename: "new.png", contentType: "image/png" });
+      expect(res.status).toBe(500);
+    } finally {
+      consoleError.mockRestore();
+      await ctx.pool.query("ALTER TABLE products DROP CONSTRAINT test_block");
+    }
+    const after = (await admin.get("/api/products?include=removed")).body.find((p) => p.id === 5);
+    expect(after).toEqual(before);
+    expect(await imageStats()).toEqual(statsBefore);
+  });
+
+  it("handles concurrent photo replacements without leaving orphans", async () => {
+    const replace = () =>
+      admin
+        .patch("/api/products/6")
+        .attach("image", png, { filename: "new.png", contentType: "image/png" });
+    const results = await Promise.all([replace(), replace(), replace()]);
+    expect(results.map((r) => r.status)).toEqual([200, 200, 200]);
+    const stats = await imageStats();
+    expect(stats.images).toBe(stats.products);
   });
 
   it("validates edited fields", async () => {
@@ -184,6 +221,30 @@ describe("editing products", () => {
     const res = await admin.patch(`/api/products/${id}`).field("name", "x");
     expect(res.status).toBe(404);
   });
+});
+
+describe("serving images", () => {
+  it("serves photos with long-lived caching and answers revalidation with 304", async () => {
+    const [product] = (await request(ctx.app).get("/api/products")).body;
+    const res = await request(ctx.app).get(product.imageUrl);
+    expect(res.status).toBe(200);
+    expect(res.headers["cache-control"]).toBe("public, max-age=31536000, immutable");
+    expect(res.headers["x-content-type-options"]).toBe("nosniff");
+
+    const again = await request(ctx.app)
+      .get(product.imageUrl)
+      .set("If-None-Match", res.headers.etag);
+    expect(again.status).toBe(304);
+  });
+
+  it.each(["/images/not-a-uuid", "/images/00000000-0000-4000-8000-000000000000"])(
+    "returns 404 for %s",
+    async (url) => {
+      const res = await request(ctx.app).get(url);
+      expect(res.status).toBe(404);
+      expect(res.headers["cache-control"] ?? "").not.toMatch(/immutable/);
+    },
+  );
 });
 
 describe("removing and restoring products", () => {
@@ -216,6 +277,13 @@ describe("removing and restoring products", () => {
   it("returns 404 for unknown products", async () => {
     expect((await admin.delete("/api/products/99999")).status).toBe(404);
     expect((await admin.post("/api/products/99999/restore")).status).toBe(404);
+  });
+
+  it("keeps the photo of a removed product", async () => {
+    const product = (await admin.get("/api/products?include=removed")).body.find((p) => p.id === 3);
+    await admin.delete("/api/products/3");
+    expect((await request(ctx.app).get(product.imageUrl)).status).toBe(200);
+    await admin.post("/api/products/3/restore");
   });
 
   it("blocks cross-origin removal", async () => {

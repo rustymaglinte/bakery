@@ -25,8 +25,7 @@ RUN npm ci --omit=dev --workspace server && npm cache clean --force
 FROM node:26-alpine AS runtime
 ENV NODE_ENV=production \
     PORT=3000 \
-    CLIENT_DIST=/app/client/dist \
-    UPLOAD_DIR=/app/uploads
+    CLIENT_DIST=/app/client/dist
 WORKDIR /app
 
 COPY --from=prod-deps /app ./
@@ -36,8 +35,6 @@ COPY server/seed/seed.js server/seed/data.js server/seed/
 COPY server/seed/images server/seed/images
 COPY --from=build /app/client/dist client/dist
 
-# Uploaded product images live in a volume mounted here.
-RUN mkdir -p /app/uploads && chown node:node /app/uploads
 USER node
 
 EXPOSE 3000

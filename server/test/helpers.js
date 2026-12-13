@@ -1,6 +1,3 @@
-import fs from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
 import request from "supertest";
 import { loadConfig } from "../src/config.js";
 import { createApp } from "../src/app.js";
@@ -28,15 +25,12 @@ function testDatabaseUrl() {
 // Fresh schema + seed data + app instance for a test file.
 export async function setupTestApp({ env = {} } = {}) {
   const databaseUrl = testDatabaseUrl();
-  const uploadDir = await fs.mkdtemp(path.join(os.tmpdir(), "bakery-test-uploads-"));
-
   const resetPool = createPool(databaseUrl);
   await resetPool.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
   await resetPool.end();
 
   await seed({
     databaseUrl,
-    uploadDir,
     adminEmail: ADMIN.email,
     adminPassword: ADMIN.password,
     log: () => {},
@@ -46,7 +40,6 @@ export async function setupTestApp({ env = {} } = {}) {
     NODE_ENV: "test",
     DATABASE_URL: databaseUrl,
     SESSION_SECRET: "test-session-secret-that-is-long-enough",
-    UPLOAD_DIR: uploadDir,
     ...env,
   });
   const pool = createPool(databaseUrl);
@@ -55,10 +48,8 @@ export async function setupTestApp({ env = {} } = {}) {
   return {
     app,
     pool,
-    uploadDir,
     async close() {
       await pool.end();
-      await fs.rm(uploadDir, { recursive: true, force: true });
     },
   };
 }

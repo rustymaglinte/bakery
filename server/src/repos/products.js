@@ -1,6 +1,6 @@
 const SELECT_PRODUCT = `
   SELECT p.id, c.key AS category, p.name, p.description, p.price_cents,
-         p.image_file, p.created_at, p.updated_at, p.removed_at
+         p.image_id, p.created_at, p.updated_at, p.removed_at
   FROM products p
   JOIN categories c ON c.id = p.category_id`;
 
@@ -11,7 +11,7 @@ export function toProductJson(row, { includeAdminFields = false } = {}) {
     name: row.name,
     description: row.description,
     priceCents: row.price_cents,
-    imageUrl: `/uploads/${row.image_file}`,
+    imageUrl: `/images/${row.image_id}`,
   };
   if (includeAdminFields) {
     product.createdAt = row.created_at;
@@ -40,11 +40,20 @@ export async function getProduct(db, id) {
   return rows[0] ?? null;
 }
 
-export async function insertProduct(db, { categoryId, name, description, priceCents, imageFile }) {
+// Locks the product row until the transaction ends, so concurrent edits of the
+// same product run one after another (and always see the current image).
+export async function lockProduct(db, id) {
+  const { rows } = await db.query("SELECT id, image_id FROM products WHERE id = $1 FOR UPDATE", [
+    id,
+  ]);
+  return rows[0] ?? null;
+}
+
+export async function insertProduct(db, { categoryId, name, description, priceCents, imageId }) {
   const { rows } = await db.query(
-    `INSERT INTO products (category_id, name, description, price_cents, image_file)
+    `INSERT INTO products (category_id, name, description, price_cents, image_id)
      VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-    [categoryId, name, description, priceCents, imageFile],
+    [categoryId, name, description, priceCents, imageId],
   );
   return getProduct(db, rows[0].id);
 }
@@ -54,7 +63,7 @@ const UPDATABLE_COLUMNS = {
   name: "name",
   description: "description",
   priceCents: "price_cents",
-  imageFile: "image_file",
+  imageId: "image_id",
 };
 
 // Updates only the provided fields. Returns the updated row, or null if missing.
