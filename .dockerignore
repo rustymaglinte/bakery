@@ -8,7 +8,6 @@
 Dockerfile
 .dockerignore
 docker-compose.yml
-docker
 
 # Runtime data and source photos that the image doesn't need
 server/uploads

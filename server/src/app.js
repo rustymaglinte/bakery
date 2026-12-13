@@ -29,7 +29,11 @@ export function createApp({
   const tokens = createTokenService(config.sessionSecret);
   const orders = createOrderService({ pool, payments, config, tokens, clock });
 
-  if (config.trustProxy) app.set("trust proxy", config.trustProxy);
+  if (config.trustProxy) {
+    app.set("trust proxy", config.trustProxy);
+  } else {
+    app.use(warnIfProxiedWithoutTrust());
+  }
 
   app.use(
     helmet({
@@ -81,6 +85,23 @@ export function createApp({
   app.use(errorHandler);
   app.locals.orders = orders;
   return app;
+}
+
+// Behind a reverse proxy every request seems to come from the proxy's address
+// unless TRUST_PROXY is set, which makes per-IP rate limits apply to all
+// visitors together. Warn once so the misconfiguration is visible.
+function warnIfProxiedWithoutTrust(log = console) {
+  let warned = false;
+  return (req, res, next) => {
+    if (!warned && req.headers["x-forwarded-for"]) {
+      warned = true;
+      log.warn(
+        "Requests carry X-Forwarded-For but TRUST_PROXY is 0: rate limits will treat all " +
+          "visitors as one. Set TRUST_PROXY to the number of proxies in front of the app.",
+      );
+    }
+    next();
+  };
 }
 
 // Serves the built React app: hashed assets are cached long-term, and any

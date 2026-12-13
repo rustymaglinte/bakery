@@ -68,6 +68,7 @@ POSTGRES_PORT=5432
 # Connection strings for local dev and tests (same credentials as above).
 # The app container builds its own connection string from the POSTGRES_* values.
 DATABASE_URL=postgres://bakery:change-me@localhost:5432/bakery
+# Created automatically the first time `npm test` runs
 TEST_DATABASE_URL=postgres://bakery:change-me@localhost:5432/bakery_test
 
 # Long random string, at least 32 characters. Generate one with:
@@ -265,7 +266,8 @@ Dockerfile              multi-stage build: client build + server runtime
 ## Deploying
 
 - Run behind HTTPS (for example a reverse proxy such as nginx or Caddy, or a platform load balancer). Keep `COOKIE_SECURE=true` and set `TRUST_PROXY=1`.
-- In `docker-compose.yml`, PostgreSQL is published on `127.0.0.1` only. Remove the `ports` entry on servers that don't need host access.
+- In `docker-compose.yml`, PostgreSQL and the app are published on `127.0.0.1` only. Point your reverse proxy at `127.0.0.1:3000`. Set `APP_BIND=0.0.0.0` only if the app must be reachable directly, and remove PostgreSQL's `ports` entry on servers that don't need host access.
+- Rate limits are counted in memory per app instance. With several instances behind a load balancer, each instance keeps its own count.
 
 ## Notes
 

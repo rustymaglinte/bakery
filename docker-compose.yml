@@ -11,7 +11,6 @@ services:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - db-data:/var/lib/postgresql
-      - ./docker/db-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -44,7 +43,9 @@ services:
       # for local testing.
       SMTP_URL: ${SMTP_URL:-}
     ports:
-      - "${APP_PORT:-3000}:3000"
+      # Localhost only by default: in production, put an HTTPS reverse proxy in
+      # front. Set APP_BIND=0.0.0.0 only if the app must be reachable directly.
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-3000}:3000"
 
   # Forwards Stripe test-mode events to the app (optional):
   #   docker compose --profile stripe up -d

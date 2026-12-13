@@ -10,6 +10,7 @@ try {
 export default defineConfig({
   test: {
     environment: "node",
+    globalSetup: ["./test/globalSetup.js"],
     // All test files share one database, so run them one at a time.
     fileParallelism: false,
     testTimeout: 15_000,
