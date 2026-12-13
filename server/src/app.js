@@ -4,6 +4,8 @@ import helmet from "helmet";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { sameOrigin } from "./middleware/sameOrigin.js";
 import { healthRouter } from "./routes/health.js";
+import { categoriesRouter } from "./routes/categories.js";
+import { productsRouter } from "./routes/products.js";
 
 export function createApp({ config, pool }) {
   const app = express();
@@ -36,8 +38,17 @@ export function createApp({ config, pool }) {
   const api = express.Router();
   api.use(sameOrigin);
   api.use("/health", healthRouter({ pool }));
+  api.use("/categories", categoriesRouter({ pool }));
+  api.use("/products", productsRouter({ pool }));
   api.use((req, res) => res.status(404).json({ error: "Not found" }));
   app.use("/api", api);
+
+  // Product images. File names are random and never reused, so they can be
+  // cached indefinitely.
+  app.use(
+    "/uploads",
+    express.static(config.uploadDir, { immutable: true, maxAge: "1y", fallthrough: false }),
+  );
 
   if (config.clientDist) serveClient(app, config.clientDist);
 

@@ -37,6 +37,12 @@ export function errorHandler(err, req, res, next) {
     return res.status(400).json({ error: "Malformed JSON body" });
   }
 
+  // Other client errors raised by Express middleware (e.g. a missing static file)
+  const status = err.status ?? err.statusCode;
+  if (status >= 400 && status < 500) {
+    return res.status(status).json({ error: status === 404 ? "Not found" : "Bad request" });
+  }
+
   console.error(err);
   return res.status(500).json({ error: "Internal server error" });
 }
