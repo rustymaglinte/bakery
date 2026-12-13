@@ -7,6 +7,7 @@ import Modal from "react-bootstrap/Modal";
 import Spinner from "react-bootstrap/Spinner";
 import Table from "react-bootstrap/Table";
 import { api } from "../api/client";
+import { clearPendingOrder } from "../cart/pendingOrder";
 import { formatPrice } from "../utils/formatPrice";
 import PageShell from "./PageShell";
 import { redirectTo } from "./redirect";
@@ -59,6 +60,11 @@ export default function OrderPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // Once the order is paid or cancelled, stop reminding about it at checkout.
+  useEffect(() => {
+    if (order && order.status !== "pending_payment") clearPendingOrder(order.number);
+  }, [order]);
 
   useEffect(() => {
     document.title = order ? `Order ${order.number} · My Bakery` : "Your order · My Bakery";
@@ -158,7 +164,7 @@ export default function OrderPage() {
             : "Your payment wasn't completed, so this order isn't confirmed yet."}
         </Alert>
       )}
-      {actionError && <Alert variant="danger">{actionError}</Alert>}
+      {actionError && !confirmCancel && <Alert variant="danger">{actionError}</Alert>}
 
       <div className="order-panel">
         <div className="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
@@ -219,11 +225,23 @@ export default function OrderPage() {
         )}
       </div>
 
-      <Modal show={confirmCancel} onHide={busy ? undefined : () => setConfirmCancel(false)} centered>
+      <Modal
+        show={confirmCancel}
+        onHide={busy ? undefined : () => {
+          setConfirmCancel(false);
+          setActionError(null);
+        }}
+        centered
+      >
         <Modal.Header closeButton={!busy}>
           <Modal.Title>Cancel this order?</Modal.Title>
         </Modal.Header>
         <Modal.Body>
+          {actionError && (
+            <Alert variant="danger" className="mb-3">
+              {actionError}
+            </Alert>
+          )}
           {order.paymentStatus === "paid"
             ? `Your payment of ${formatPrice(order.totalCents)} will be refunded to your card.`
             : "Your order will be cancelled."}

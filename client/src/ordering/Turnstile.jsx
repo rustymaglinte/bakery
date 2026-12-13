@@ -18,14 +18,18 @@ function loadScript() {
   return scriptPromise;
 }
 
-// Cloudflare Turnstile bot check. Usually invisible; reports a token via onToken.
-export default function Turnstile({ siteKey, onToken, resetSignal }) {
+// Cloudflare Turnstile bot check. Usually invisible; reports a token via
+// onToken and failures (script blocked, widget error) via onError. Remount it
+// (change its key) to retry.
+export default function Turnstile({ siteKey, onToken, onError, resetSignal }) {
   const container = useRef(null);
   const widgetId = useRef(null);
   const onTokenRef = useRef(onToken);
+  const onErrorRef = useRef(onError);
 
   useEffect(() => {
     onTokenRef.current = onToken;
+    onErrorRef.current = onError;
   });
 
   useEffect(() => {
@@ -37,10 +41,17 @@ export default function Turnstile({ siteKey, onToken, resetSignal }) {
           sitekey: siteKey,
           callback: (token) => onTokenRef.current(token),
           "expired-callback": () => onTokenRef.current(null),
-          "error-callback": () => onTokenRef.current(null),
+          "error-callback": () => {
+            onTokenRef.current(null);
+            onErrorRef.current?.();
+          },
         });
       })
-      .catch(() => onTokenRef.current(null));
+      .catch(() => {
+        if (cancelled) return;
+        onTokenRef.current(null);
+        onErrorRef.current?.();
+      });
     return () => {
       cancelled = true;
       if (widgetId.current !== null) window.turnstile?.remove(widgetId.current);

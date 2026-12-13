@@ -8,7 +8,7 @@ import useCartLines from "./useCartLines";
 import "./cart.css";
 
 export default function CartDrawer({ show, onHide }) {
-  const { cart, lines, unavailable, subtotalCents } = useCartLines();
+  const { cart, lines, subtotalCents, loading, error, reload } = useCartLines();
 
   return (
     <Offcanvas show={show} onHide={onHide} placement="end" aria-labelledby="cart-title">
@@ -16,12 +16,19 @@ export default function CartDrawer({ show, onHide }) {
         <Offcanvas.Title id="cart-title">Your order</Offcanvas.Title>
       </Offcanvas.Header>
       <Offcanvas.Body className="d-flex flex-column">
-        {unavailable.length > 0 && (
-          <Alert variant="warning" onClose={() => unavailable.forEach(cart.remove)} dismissible>
-            Some items are no longer available and were left out.
+        {cart.adjusted && (
+          <Alert variant="warning" onClose={cart.dismissAdjusted} dismissible>
+            Your order was updated: some items are no longer available or have a lower limit.
           </Alert>
         )}
-        {lines.length === 0 ? (
+        {error && cart.count > 0 ? (
+          <Alert variant="danger">
+            Couldn&apos;t load your order.{" "}
+            <Button variant="link" className="p-0 align-baseline" onClick={reload}>
+              Try again
+            </Button>
+          </Alert>
+        ) : loading && cart.count > 0 ? null : lines.length === 0 ? (
           <p className="text-muted">Your order is empty. Add something tasty from the menu!</p>
         ) : (
           <>

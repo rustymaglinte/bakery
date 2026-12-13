@@ -42,6 +42,25 @@ export default function CartProvider({ children }) {
   const remove = useCallback((productId) => setQuantity(productId, 0), [setQuantity]);
   const clear = useCallback(() => setItems([]), []);
 
+  // Brings the cart in line with what is on sale now: drops products that are
+  // no longer sold and lowers quantities above a product's current limit.
+  const [adjusted, setAdjusted] = useState(false);
+  const reconcile = useCallback(
+    (products) => {
+      const byId = new Map(products.map((p) => [p.id, p]));
+      const next = items
+        .filter((i) => byId.has(i.productId))
+        .map((i) => ({ ...i, quantity: Math.min(i.quantity, byId.get(i.productId).maxPerOrder) }));
+      const changed =
+        next.length !== items.length || next.some((i, n) => i.quantity !== items[n].quantity);
+      if (!changed) return;
+      setItems(next);
+      setAdjusted(true);
+    },
+    [items],
+  );
+  const dismissAdjusted = useCallback(() => setAdjusted(false), []);
+
   const value = useMemo(
     () => ({
       items,
@@ -50,8 +69,11 @@ export default function CartProvider({ children }) {
       setQuantity,
       remove,
       clear,
+      reconcile,
+      adjusted,
+      dismissAdjusted,
     }),
-    [items, setQuantity, remove, clear],
+    [items, setQuantity, remove, clear, reconcile, adjusted, dismissAdjusted],
   );
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

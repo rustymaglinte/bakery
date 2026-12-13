@@ -8,6 +8,7 @@ import Row from "react-bootstrap/Row";
 import Spinner from "react-bootstrap/Spinner";
 import { api } from "../api/client";
 import CartLines from "../cart/CartLines";
+import { loadPendingOrder, savePendingOrder } from "../cart/pendingOrder";
 import useCartLines from "../cart/useCartLines";
 import useApi from "../hooks/useApi";
 import { formatPrice } from "../utils/formatPrice";
@@ -30,7 +31,8 @@ function validate(form, paymentMethod) {
 
 export default function CheckoutPage() {
   const navigate = useNavigate();
-  const { cart, lines, unavailable, subtotalCents, requiresPrepayment, loading } = useCartLines();
+  const { cart, lines, subtotalCents, requiresPrepayment, loading, error: productsError, reload } =
+    useCartLines();
   const options = useApi("/ordering/options");
 
   const [form, setForm] = useState(EMPTY_FORM);
@@ -40,6 +42,10 @@ export default function CheckoutPage() {
   const [submitting, setSubmitting] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState(null);
   const [turnstileReset, setTurnstileReset] = useState(0);
+  const [turnstileFailed, setTurnstileFailed] = useState(false);
+  const [turnstileAttempt, setTurnstileAttempt] = useState(0);
+  const [redirecting, setRedirecting] = useState(false);
+  const [pendingOrder] = useState(loadPendingOrder);
   // One key per checkout visit: a retried submit can't create a second order.
   const [idempotencyKey] = useState(() => crypto.randomUUID());
 
@@ -76,7 +82,9 @@ export default function CheckoutPage() {
     setFormError(null);
     const found = validate(form, paymentMethod);
     if (config?.turnstileSiteKey && !turnstileToken) {
-      found.turnstile = "Please wait for the verification check to finish";
+      found.turnstile = turnstileFailed
+        ? "The verification check couldn't load. Retry it below."
+        : "Please wait for the verification check to finish";
     }
     setErrors(found);
     if (Object.keys(found).length > 0) return;
@@ -99,10 +107,14 @@ export default function CheckoutPage() {
         },
       });
       // A retried submission returns the existing order; continue with it.
-      cart.clear();
       if (result.checkoutUrl) {
+        // Remember the order in case the customer comes back without paying.
+        savePendingOrder(result);
+        setRedirecting(true);
+        cart.clear();
         redirectTo(result.checkoutUrl);
       } else {
+        cart.clear();
         navigate(`${result.managePath}${result.duplicate ? "" : "?placed=1"}`, { replace: true });
       }
     } catch (err) {
@@ -115,9 +127,38 @@ export default function CheckoutPage() {
     }
   }
 
+  if (redirecting) {
+    return (
+      <PageShell>
+        <div className="py-5 text-center" role="status">
+          <Spinner animation="border" className="mb-3" />
+          <p>Taking you to secure payment…</p>
+        </div>
+      </PageShell>
+    );
+  }
+
+  if (productsError && cart.count > 0) {
+    return (
+      <PageShell>
+        <h1 className="h3">Couldn&apos;t load your order</h1>
+        <p>Your items are saved. Please check your connection and try again.</p>
+        <Button variant="dark" onClick={reload}>
+          Try again
+        </Button>
+      </PageShell>
+    );
+  }
+
   if (!loading && lines.length === 0) {
     return (
       <PageShell>
+        {pendingOrder && (
+          <Alert variant="warning">
+            Order <strong>{pendingOrder.number}</strong> is waiting for payment.{" "}
+            <Link to={pendingOrder.managePath}>View it to complete the payment or cancel it</Link>.
+          </Alert>
+        )}
         <h1 className="h3">Your order is empty</h1>
         <p>Add something from the menu to order it for pickup.</p>
         <Link to="/#products" className="btn btn-dark">
@@ -143,8 +184,10 @@ export default function CheckoutPage() {
           </ul>
         </Alert>
       )}
-      {unavailable.length > 0 && (
-        <Alert variant="warning">Some items are no longer available and were removed from your order.</Alert>
+      {cart.adjusted && (
+        <Alert variant="warning" dismissible onClose={cart.dismissAdjusted}>
+          Your order was updated: some items are no longer available or have a lower limit.
+        </Alert>
       )}
 
       <Row className="g-4">
@@ -296,12 +339,32 @@ export default function CheckoutPage() {
               )}
             </fieldset>
 
-            {config?.turnstileSiteKey && (
-              <>
-                <Turnstile siteKey={config.turnstileSiteKey} onToken={setTurnstileToken} resetSignal={turnstileReset} />
-                {errors.turnstile && <div className="text-danger small">{errors.turnstile}</div>}
-              </>
-            )}
+            {config?.turnstileSiteKey &&
+              (turnstileFailed ? (
+                <Alert variant="warning" className="my-3">
+                  The verification check couldn&apos;t load. It may be blocked by a browser extension.{" "}
+                  <Button
+                    variant="link"
+                    className="p-0 align-baseline"
+                    onClick={() => {
+                      setTurnstileFailed(false);
+                      setTurnstileAttempt((n) => n + 1);
+                      setErrors((errs) => ({ ...errs, turnstile: undefined }));
+                    }}
+                  >
+                    Retry
+                  </Button>
+                </Alert>
+              ) : (
+                <Turnstile
+                  key={turnstileAttempt}
+                  siteKey={config.turnstileSiteKey}
+                  onToken={setTurnstileToken}
+                  onError={() => setTurnstileFailed(true)}
+                  resetSignal={turnstileReset}
+                />
+              ))}
+            {errors.turnstile && <div className="text-danger small">{errors.turnstile}</div>}
 
             <Button type="submit" variant="dark" size="lg" className="w-100" disabled={submitting || noPaymentPossible || loading}>
               {submitting && <Spinner size="sm" className="me-2" aria-hidden="true" />}
