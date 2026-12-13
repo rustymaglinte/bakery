@@ -18,5 +18,31 @@ services:
       timeout: 3s
       retries: 10
 
+  app:
+    build: .
+    init: true
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      # Password must be URL-safe (letters, digits, - _ . ~)
+      DATABASE_URL: postgres://${POSTGRES_USER:-bakery}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-bakery}
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env}
+      # Keep true behind HTTPS; set COOKIE_SECURE=false in .env for plain-HTTP local runs.
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      # Set to 1 when running behind a reverse proxy / load balancer.
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    volumes:
+      - uploads:/app/uploads
+
 volumes:
   db-data:
+  uploads:

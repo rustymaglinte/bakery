@@ -1,0 +1,16 @@
+**/node_modules
+**/dist
+**/*.log
+.git
+.gitignore
+.env
+.env.*
+Dockerfile
+.dockerignore
+docker-compose.yml
+docker
+
+# Runtime data and source photos that the image doesn't need
+server/uploads
+server/seed/originals
+client/src/assets/originals

@@ -31,11 +31,23 @@ export async function seed({ databaseUrl, uploadDir, adminEmail, adminPassword, 
     }
     log(`Categories: ${seedCategories.length} ensured`);
 
+    // Starter images are copied whenever they're missing (e.g. a fresh uploads
+    // volume), so seeded products never point at absent files.
+    await fs.mkdir(uploadDir, { recursive: true });
+    let copied = 0;
+    for (const p of seedProducts) {
+      const target = path.join(uploadDir, p.image);
+      const exists = await fs.access(target).then(() => true, () => false);
+      if (!exists) {
+        await fs.copyFile(path.join(seedImagesDir, p.image), target);
+        copied++;
+      }
+    }
+    if (copied) log(`Images: copied ${copied} starter images to ${uploadDir}`);
+
     const { rows } = await client.query("SELECT count(*)::int AS n FROM products");
     if (rows[0].n === 0) {
-      await fs.mkdir(uploadDir, { recursive: true });
       for (const p of seedProducts) {
-        await fs.copyFile(path.join(seedImagesDir, p.image), path.join(uploadDir, p.image));
         await client.query(
           `INSERT INTO products (category_id, name, description, price_cents, image_file)
            VALUES ((SELECT id FROM categories WHERE key = $1), $2, $3, $4, $5)`,
