@@ -5,8 +5,14 @@ const RETRY_DELAYS_MINUTES = [1, 5, 15, 60, 180, 360, 720];
 const BATCH_SIZE = 10;
 
 export function createMailTransport(config, log = console) {
-  if (config.smtpUrl) return nodemailer.createTransport(config.smtpUrl);
-  // No SMTP configured: print emails to the log so local runs still show them.
+  if (config.smtpUrl) {
+    return nodemailer.createTransport(config.smtpUrl, {
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
+    });
+  }
+  // Development only (production requires SMTP_URL): print emails to the log.
   return {
     async sendMail(message) {
       log.info(`[email] To: ${message.to} | Subject: ${message.subject}\n${message.text}`);
@@ -59,9 +65,9 @@ export function createEmailWorker({ pool, transport, from, log = console }) {
              WHERE id = $1`,
             [email.id, attempts, String(err.message).slice(0, 500), delay ?? null],
           );
-          log.error(
-            `[email] Sending #${email.id} to ${email.to_address} failed (attempt ${attempts}): ${err.message}`,
-          );
+          // No full address in logs: domain only
+          const domain = email.to_address.split("@")[1] ?? "?";
+          log.error(`[email] Sending #${email.id} (@${domain}) failed (attempt ${attempts}): ${err.message}`);
         }
       }
       await client.query("COMMIT");

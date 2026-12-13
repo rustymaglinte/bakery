@@ -39,9 +39,10 @@ services:
       # Set to 1 when running behind a reverse proxy / load balancer.
       TRUST_PROXY: ${TRUST_PROXY:-0}
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
-      # Local default: Mailpit catches every email (web inbox on :8025).
-      # Point this at a real provider's SMTP server in production.
-      SMTP_URL: ${SMTP_URL:-smtp://mailpit:1025}
+      # Required: the app refuses to start without it. Your email provider's SMTP
+      # server in production; for local
+      # testing use smtp://mailpit:1025 together with COMPOSE_PROFILES=dev.
+      SMTP_URL: ${SMTP_URL:-}
     ports:
       - "${APP_PORT:-3000}:3000"
 
@@ -59,9 +60,11 @@ services:
       listen --forward-to http://app:3000/api/stripe/webhook
       --events checkout.session.completed,checkout.session.expired,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed
 
-  # Local email inbox for development: http://localhost:8025
+  # Local email inbox for development only: http://localhost:8025
+  # Enabled with COMPOSE_PROFILES=dev (in .env) or --profile dev.
   mailpit:
     image: axllent/mailpit:v1.35.1
+    profiles: ["dev"]
     restart: unless-stopped
     ports:
       - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"

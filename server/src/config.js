@@ -32,6 +32,16 @@ const schema = z.object({
   TURNSTILE_SITE_KEY: z.string().optional(),
   TURNSTILE_SECRET_KEY: z.string().optional(),
   ORDER_RATE_LIMIT: z.coerce.number().int().positive().default(10),
+}).superRefine((env, ctx) => {
+  // Without SMTP, customers would never get their confirmations or order links.
+  if (env.NODE_ENV === "production" && !env.SMTP_URL) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["SMTP_URL"],
+      message:
+        "SMTP_URL is required in production (for local Docker testing use smtp://mailpit:1025 with the dev profile)",
+    });
+  }
 });
 
 export function loadConfig(env = process.env) {
