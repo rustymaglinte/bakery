@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { rateLimit } from "express-rate-limit";
+import { createRateLimit } from "../lib/rateLimit.js";
 import { z } from "zod";
 import { HttpError } from "../lib/httpError.js";
 import { verifyPassword } from "../lib/passwords.js";
@@ -20,13 +20,11 @@ export function authRouter({ config, pool, requireAdmin, clock = () => new Date(
   const router = Router();
 
   // Brute-force protection: failed attempts per IP in a 15-minute window.
-  const loginLimiter = rateLimit({
+  const loginLimiter = createRateLimit({
     windowMs: 15 * 60 * 1000,
     limit: config.loginRateLimit,
     skipSuccessfulRequests: true,
-    standardHeaders: "draft-8",
-    legacyHeaders: false,
-    message: { error: "Too many login attempts. Try again in 15 minutes." },
+    message: "Too many login attempts. Try again in 15 minutes.",
   });
 
   router.post("/login", loginLimiter, async (req, res) => {

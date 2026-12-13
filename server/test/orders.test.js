@@ -58,6 +58,8 @@ describe("ordering options", () => {
     expect(res.body.pickupDates[0]).toMatchObject({ date: "2027-03-11", label: "Thursday, March 11" });
     expect(res.body.pickupDates[0].windows[0]).toEqual({ hour: 8, label: "8 AM – 9 AM" });
     expect(res.body.onlinePayments).toBe(false);
+    expect(res.body.cutoffLabel).toBe("6 PM");
+    expect(res.body.pickupHours).toEqual({ open: "Tuesday–Sunday, 8 AM – 5 PM", closed: "Closed Mondays" });
   });
 });
 

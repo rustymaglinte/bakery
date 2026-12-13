@@ -1,3 +1,5 @@
+import { buildSetClause } from "../db/update.js";
+
 const SELECT_PRODUCT = `
   SELECT p.id, c.key AS category, p.name, p.description, p.price_cents,
          p.image_id, p.created_at, p.updated_at, p.removed_at, p.max_per_order,
@@ -78,14 +80,7 @@ const UPDATABLE_COLUMNS = {
 
 // Updates only the provided fields. Returns the updated row, or null if missing.
 export async function updateProduct(db, id, changes) {
-  const sets = [];
-  const values = [];
-  for (const [field, column] of Object.entries(UPDATABLE_COLUMNS)) {
-    if (changes[field] !== undefined) {
-      values.push(changes[field]);
-      sets.push(`${column} = $${values.length}`);
-    }
-  }
+  const { sets, values } = buildSetClause(UPDATABLE_COLUMNS, changes);
   if (sets.length === 0) return getProduct(db, id);
   values.push(id);
   const { rowCount } = await db.query(

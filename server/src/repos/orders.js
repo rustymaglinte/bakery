@@ -1,3 +1,5 @@
+import { buildSetClause } from "../db/update.js";
+
 const ORDER_COLUMNS = `
   id, number, token_nonce, status, payment_method, payment_status, customer_name, customer_email,
   customer_phone, notes, pickup_date, pickup_hour, total_cents, stripe_session_id,
@@ -104,14 +106,7 @@ const UPDATABLE = {
 };
 
 export async function updateOrder(db, id, changes) {
-  const sets = [];
-  const values = [];
-  for (const [field, column] of Object.entries(UPDATABLE)) {
-    if (changes[field] !== undefined) {
-      values.push(changes[field]);
-      sets.push(`${column} = $${values.length}`);
-    }
-  }
+  const { sets, values } = buildSetClause(UPDATABLE, changes);
   values.push(id);
   const { rows } = await db.query(
     `UPDATE orders SET ${sets.join(", ")}, updated_at = now() WHERE id = $${values.length}

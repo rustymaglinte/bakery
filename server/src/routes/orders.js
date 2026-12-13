@@ -1,12 +1,15 @@
 import { Router } from "express";
-import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { withTransaction } from "../db/transaction.js";
 import { HttpError, notFound } from "../lib/httpError.js";
+import { MAX_INT } from "../lib/ids.js";
+import { createRateLimit } from "../lib/rateLimit.js";
 import { priceCart } from "../ordering/cart.js";
 import {
   ORDERING,
   bakeryNow,
+  describePickupHours,
+  formatHour,
   formatPickupDate,
   formatWindow,
   isBeforeCutoff,
@@ -25,9 +28,6 @@ import {
   insertOrderItems,
   lockCustomer,
 } from "../repos/orders.js";
-
-// Largest value of a PostgreSQL integer column
-const MAX_INT = 2_147_483_647;
 
 const orderSchema = z.object({
   items: z
@@ -85,14 +85,16 @@ function toCustomerJson(order, items, { now, onlinePayments }) {
   };
 }
 
-const limiter = (limit, windowMs, message) =>
-  rateLimit({ windowMs, limit, standardHeaders: "draft-8", legacyHeaders: false, message: { error: message } });
 
 export function ordersRouter({ pool, config, payments, turnstile, tokens, orders, clock }) {
   const router = Router();
   const tooMany = "Too many requests. Please wait a few minutes and try again.";
-  const placeLimiter = limiter(config.orderRateLimit, 60 * 60 * 1000, tooMany);
-  const lookupLimiter = limiter(120, 15 * 60 * 1000, tooMany);
+  const placeLimiter = createRateLimit({
+    limit: config.orderRateLimit,
+    windowMs: 60 * 60 * 1000,
+    message: tooMany,
+  });
+  const lookupLimiter = createRateLimit({ limit: 120, windowMs: 15 * 60 * 1000, message: tooMany });
 
   async function checkoutUrlOr502(order) {
     try {
@@ -131,7 +133,9 @@ export function ordersRouter({ pool, config, payments, turnstile, tokens, orders
     res.json({
       pickupDates: pickupOptions(clock()),
       cutoffHour: ORDERING.cutoffHour,
+      cutoffLabel: formatHour(ORDERING.cutoffHour),
       maxDaysAhead: ORDERING.maxDaysAhead,
+      pickupHours: describePickupHours(),
       onlinePayments: Boolean(payments),
       turnstileSiteKey: config.turnstileSiteKey,
     });

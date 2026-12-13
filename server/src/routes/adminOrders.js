@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
-import { HttpError, notFound } from "../lib/httpError.js";
+import { HttpError } from "../lib/httpError.js";
+import { parseId } from "../lib/ids.js";
 import { ORDERING, addDays, bakeryNow, formatPickupDate, formatWindow, isValidDateString } from "../ordering/schedule.js";
 import { countOpenOrdersByDate, getItemsForOrders, listOrdersForDate } from "../repos/orders.js";
 
@@ -8,7 +9,6 @@ import { countOpenOrdersByDate, getItemsForOrders, listOrdersForDate } from "../
 const PREP_STATUSES = new Set(["confirmed", "ready", "picked_up"]);
 
 const statusSchema = z.object({ status: z.enum(["confirmed", "ready", "picked_up", "no_show"]) });
-const idSchema = z.coerce.number().int().positive().max(2_147_483_647);
 
 function toAdminJson(order, items) {
   return {
@@ -39,12 +39,6 @@ function toAdminJson(order, items) {
 export function adminOrdersRouter({ pool, orders, clock, requireAdmin }) {
   const router = Router();
   router.use(requireAdmin);
-
-  const parseId = (raw) => {
-    const result = idSchema.safeParse(raw);
-    if (!result.success) throw notFound("Order");
-    return result.data;
-  };
 
   // Orders for one pickup day plus the kitchen prep list for that day.
   router.get("/", async (req, res) => {
@@ -80,17 +74,17 @@ export function adminOrdersRouter({ pool, orders, clock, requireAdmin }) {
 
   router.post("/:id/status", async (req, res) => {
     const { status } = statusSchema.parse(req.body ?? {});
-    const order = await orders.setStatus(parseId(req.params.id), status);
+    const order = await orders.setStatus(parseId(req.params.id, "Order"), status);
     res.json({ id: order.id, status: order.status });
   });
 
   router.post("/:id/paid", async (req, res) => {
-    const order = await orders.markPaidAtPickup(parseId(req.params.id));
+    const order = await orders.markPaidAtPickup(parseId(req.params.id, "Order"));
     res.json({ id: order.id, paymentStatus: order.payment_status });
   });
 
   router.post("/:id/cancel", async (req, res) => {
-    const order = await orders.cancelOrder(parseId(req.params.id), { byAdmin: true });
+    const order = await orders.cancelOrder(parseId(req.params.id, "Order"), { byAdmin: true });
     res.json({ id: order.id, status: order.status, paymentStatus: order.payment_status });
   });
 

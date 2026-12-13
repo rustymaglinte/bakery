@@ -123,3 +123,29 @@ const dateLabelFormatter = new Intl.DateTimeFormat("en-US", {
 });
 
 export const formatPickupDate = (date) => dateLabelFormatter.format(toUtcDate(date));
+
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+// Human-readable pickup hours, e.g.
+// { open: "Tuesday–Sunday, 8 AM – 5 PM", closed: "Closed Mondays" }
+export function describePickupHours() {
+  const groups = [];
+  for (const day of [1, 2, 3, 4, 5, 6, 0]) {
+    const hours = ORDERING.pickupHours[day];
+    const key = hours ? hours.join("-") : "closed";
+    const last = groups.at(-1);
+    if (last?.key === key) last.days.push(day);
+    else groups.push({ key, hours, days: [day] });
+  }
+  const dayRange = (days) =>
+    days.length > 2
+      ? `${DAY_NAMES[days[0]]}–${DAY_NAMES[days.at(-1)]}`
+      : days.map((d) => DAY_NAMES[d]).join(" and ");
+  const open = groups
+    .filter((g) => g.hours)
+    .map((g) => `${dayRange(g.days)}, ${formatHour(g.hours[0])} – ${formatHour(g.hours[1])}`)
+    .join("; ");
+  const closedDays = groups.filter((g) => !g.hours).flatMap((g) => g.days);
+  const closed = closedDays.length ? `Closed ${closedDays.map((d) => `${DAY_NAMES[d]}s`).join(" and ")}` : "";
+  return { open, closed };
+}

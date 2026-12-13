@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { HttpError, notFound } from "../lib/httpError.js";
+import { parseId } from "../lib/ids.js";
 import { imageUpload, processProductImage } from "../lib/images.js";
 import { withTransaction } from "../db/transaction.js";
 import { deleteImage, insertImage } from "../repos/images.js";
@@ -49,13 +50,6 @@ const createSchema = z.object({
   maxPerOrder: productFields.maxPerOrder.default(null),
 });
 const updateSchema = z.object(productFields).partial();
-const idSchema = z.coerce.number().int().positive().max(2_147_483_647);
-
-function parseId(raw) {
-  const result = idSchema.safeParse(raw);
-  if (!result.success) throw notFound("Product");
-  return result.data;
-}
 
 async function resolveCategoryId(pool, key) {
   const id = await getCategoryIdByKey(pool, key);
@@ -103,7 +97,7 @@ export function productsRouter({ pool, requireAdmin }) {
   });
 
   router.patch("/:id", requireAdmin, imageUpload, async (req, res) => {
-    const id = parseId(req.params.id);
+    const id = parseId(req.params.id, "Product");
     const data = updateSchema.parse(req.body ?? {});
     const categoryId = data.category ? await resolveCategoryId(pool, data.category) : undefined;
     const image = req.file ? await processProductImage(req.file.buffer) : null;
@@ -130,13 +124,13 @@ export function productsRouter({ pool, requireAdmin }) {
 
   // "Delete" hides the product from the public site; it can be restored.
   router.delete("/:id", requireAdmin, async (req, res) => {
-    const id = parseId(req.params.id);
+    const id = parseId(req.params.id, "Product");
     if (!(await removeProduct(pool, id))) throw notFound("Product");
     res.status(204).end();
   });
 
   router.post("/:id/restore", requireAdmin, async (req, res) => {
-    const id = parseId(req.params.id);
+    const id = parseId(req.params.id, "Product");
     const row = await restoreProduct(pool, id);
     if (!row) throw notFound("Product");
     res.json(adminJson(row));
